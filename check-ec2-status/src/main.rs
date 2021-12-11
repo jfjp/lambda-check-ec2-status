@@ -1,6 +1,8 @@
 use std::sync::Arc;
 use aws_config::default_provider::credentials::default_provider;
+use aws_config::meta::region::RegionProviderChain;
 use aws_config::sts::AssumeRoleProvider;
+use aws_sdk_ec2::model::Filter;
 use aws_types::credentials::ProvideCredentials;
 use aws_types::region::Region;
 use tokio;
@@ -17,9 +19,10 @@ async fn assume_role(role_arn: &str) -> AssumeRoleProvider {
 async fn main() {
     let role_arn = std::env::var("ROLE_ARN").unwrap();
     let credentials_provider = assume_role(&role_arn).await;
+    let region_provider = RegionProviderChain::default_provider().or_else("us-east-1");
     let shared_config = aws_config::from_env()
         // just to get regions from ec2 service
-        .region(Region::from_static("us-east-1"))
+        .region(region_provider) // Region::from_static("us-east-1"))
         .credentials_provider(credentials_provider)
         .load()
         .await;
@@ -36,9 +39,14 @@ async fn main() {
     for region in regions {
         let region = to_aws_region(region);
         let instances = get_ec2_instances(&shared_config, region).await.unwrap();
+        let instances = get_target_instances(instances);
         for instance in instances {
                 println!("Instance ID: {}", instance.instance_id.unwrap());
                 println!("State:       {:?}", instance.state.unwrap().name.unwrap());
+                let tags = instance.tags.unwrap_or_default();
+                for tag in tags {
+                    println!("tag {}={}", tag.key().unwrap_or_default(), tag.value().unwrap_or_default());
+                }
                 println!();
         }
     }
@@ -61,7 +69,9 @@ fn to_aws_region(ec2_region: aws_sdk_ec2::model::Region) -> aws_types::region::R
 async fn get_ec2_instances(shared_config: &aws_config::Config, region: Region) -> Result<Vec<aws_sdk_ec2::model::Instance>, Box<dyn std::error::Error>> {
     let config = aws_sdk_ec2::config::Builder::from(shared_config).region(Region::from(region)).build();
     let ec2 = aws_sdk_ec2::Client::from_conf(config);
-    let resp = ec2.describe_instances().send().await.unwrap();
+    let resp = ec2.describe_instances()
+        .filters(Filter::builder().name("instance-state-name").values("running").build() )
+        .send().await.unwrap();
     let mut result = vec![];
     if resp.reservations().unwrap_or_default().is_empty() {
         println!("no instance");
@@ -73,4 +83,24 @@ async fn get_ec2_instances(shared_config: &aws_config::Config, region: Region) -
         }
     }
     Ok(result)
+}
+
+fn get_target_instances(instances: Vec<aws_sdk_ec2::model::Instance>) -> Vec<aws_sdk_ec2::model::Instance> {
+    let mut result = vec![];
+    for instance in instances {
+       if instance.tags.is_none() {
+           continue;
+       }
+       let tags = instance.tags.as_ref().unwrap();
+       let tags: Vec<&aws_sdk_ec2::model::Tag> = tags.into_iter().filter(|tag| tag.key.is_some())
+            .filter(|tag| tag.key.as_ref().unwrap().eq_ignore_ascii_case("Environment")
+                                && tag.value.as_ref().unwrap().eq_ignore_ascii_case("production"))
+            .collect();
+        if tags.is_empty() == false {
+            // production instance
+            continue;
+        }
+        result.push(instance);
+    }
+    result
 }
