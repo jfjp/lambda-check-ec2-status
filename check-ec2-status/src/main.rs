@@ -24,53 +24,140 @@ fn convert_date_time(launch_time: Option<DateTime>) -> String {
     }
 }
 
+#[derive(Default, Debug)]
+struct Parameter {
+    #[warn(dead_code)]
+    id: String,
+    role_arn: String,
+    state_name: String,
+    production_tag_key: String,
+    production_tag_value: String
+}
+
+#[derive(Default)]
+struct ParameterBuilder {
+    id: String,
+    role_arn: String,
+    state_name: String,
+    production_tag_key: String,
+    production_tag_value: String
+}
+
+impl ParameterBuilder {
+    fn new() -> Self {
+        ParameterBuilder::default()
+    }
+    fn state_name(mut self, input: String) -> Self {
+        self.state_name = input;
+        self
+    }
+    fn production_tag_key(mut self, input: String) -> Self {
+        self.production_tag_key = input;
+        self
+    }
+    fn production_tag_value(mut self, input: String) -> Self {
+        self.production_tag_value = input;
+        self
+    }
+    fn create(mut self, id: String, role_arn: String) -> Parameter {
+        self.id = id;
+        self.role_arn = role_arn;
+        Parameter {
+            id: self.id,
+            role_arn: self.role_arn,
+            state_name: self.state_name,
+            production_tag_key: self.production_tag_key,
+            production_tag_value: self.production_tag_value
+        }
+    }
+}
+
+impl Parameter {
+    fn builder() -> ParameterBuilder {
+        ParameterBuilder::new()
+    }
+}
+
+fn get_suffix(s: String, prefix: String) -> String {
+    let len = prefix.len();
+    s[..len].to_string()
+}
+
 #[tokio::main]
 async fn main() {
-    let role_arn = std::env::var("ROLE_ARN").unwrap();
-    let state_names = std::env::var("STATE_NAMES").unwrap_or("running".to_string());
-    let production_tag_key = std::env::var("PRODUCTION_TAG_KEY").unwrap_or("Environment".to_string());
-    let production_tag_value = std::env::var("PRODUCTION_TAG_VALUE").unwrap_or("production".to_string());
-    let credentials_provider = assume_role(&role_arn).await;
-    let region_provider = RegionProviderChain::default_provider().or_else("us-east-1");
-    let shared_config = aws_config::from_env()
-        // just to get regions from ec2 service
-        .region(region_provider)
-        .credentials_provider(credentials_provider)
-        .load()
-        .await;
+    const ROLE_ARN_KEY_PREFIX: &str = "ROLE_ARN_";
+    let role_arns: Vec<(String, String)> = std::env::vars().filter(|(key, _)| key.starts_with(&ROLE_ARN_KEY_PREFIX)).collect();
+    let mut params: Vec<Parameter>  = vec![];
+    for arn in role_arns {
+        let id = get_suffix(arn.0, ROLE_ARN_KEY_PREFIX.to_string());
+        let role_arn = arn.1;
+        let state_names = std::env::var(format!("{}{}", "STATE_NAMES_", id)).unwrap_or("running".to_string());
+        let production_tag_key = std::env::var(format!("{}{}", "PRODUCTION_TAG_KEY", id)).unwrap_or("Environment".to_string());
+        let production_tag_value = std::env::var(format!("{}{}", "PRODUCTION_TAG_VALUE", id)).unwrap_or("production".to_string());
+        let param = Parameter::builder()
+                    .state_name(state_names)
+                    .production_tag_key(production_tag_key)
+                    .production_tag_value(production_tag_value)
+                    .create(id, role_arn);
 
-    if cfg!(debug_assertions) {
-        let client = aws_sdk_sts::Client::new(&shared_config);
-        match client.get_caller_identity().send().await {
-            Ok(r) => { println!("arn={}", r.arn().unwrap()); },
-            Err(e) => { panic!("{}", e); }
-        };
+        println!("param={:?}", param);
+        params.push(param);
     }
-
-    let regions = get_regions(&shared_config).await;
-    for region in regions {
-        let region = to_aws_region(region);
-        let instances = get_ec2_instances(&shared_config, region, &state_names).await.unwrap();
-        let instances = get_target_instances(instances, &production_tag_key, &production_tag_value);
-        for instance in instances {
-                println!("Instance ID: {}", instance.instance_id.unwrap());
-                println!("State:       {:?}", instance.state.unwrap().name.unwrap());
-                println!("LaunchTime: {}", convert_date_time(instance.launch_time));
-                let tags = instance.tags.unwrap_or_default();
-                let user_tags: Vec<aws_sdk_ec2::model::Tag> = tags.into_iter()
-                                .filter(|tag| tag.key.is_some())
-                                .filter(|tag| tag.key.as_ref().unwrap().eq_ignore_ascii_case("user"))
-                                .collect();
-                let user = match user_tags.len() {
-                    0 => "none",
-                    1 => user_tags[0].value().unwrap_or("no value"),
-                    _ => panic!("too many user tag")
-                };
-                println!("user={}", user);
-                // for tag in tags {
-                //     println!("tag {}={}", tag.key().unwrap_or_default(), tag.value().unwrap_or_default());
-                // }
-                println!();
+    // let role_arn = std::env::var("ROLE_ARN_1").unwrap();
+    // let state_names = std::env::var("STATE_NAMES").unwrap_or("running".to_string());
+    // let production_tag_key = std::env::var("PRODUCTION_TAG_KEY").unwrap_or("Environment".to_string());
+    // let production_tag_value = std::env::var("PRODUCTION_TAG_VALUE").unwrap_or("production".to_string());
+    for param in params {
+        let role_arn = param.role_arn;
+        let state_names = param.state_name;
+        let production_tag_key = param.production_tag_key;
+        let production_tag_value = param.production_tag_value;
+        let credentials_provider = assume_role(&role_arn).await;
+        let region_provider = RegionProviderChain::default_provider().or_else("us-east-1");
+        let shared_config = aws_config::from_env()
+            // just to get regions from ec2 service
+            .region(region_provider)
+            .credentials_provider(credentials_provider)
+            .load()
+            .await;
+    
+        if cfg!(debug_assertions) {
+            let client = aws_sdk_sts::Client::new(&shared_config);
+            match client.get_caller_identity().send().await {
+                Ok(r) => { println!("arn={}", r.arn().unwrap()); },
+                Err(e) => { panic!("{}", e); }
+            };
+        }
+    
+        let regions = get_regions(&shared_config).await;
+        for region in regions {
+            let region = to_aws_region(region);
+            let instances = get_ec2_instances(&shared_config, region, &state_names).await.unwrap();
+            let instances = get_target_instances(instances, &production_tag_key, &production_tag_value);
+            for instance in instances {
+                    println!("Instance ID: {}", instance.instance_id.unwrap());
+                    println!("State:       {:?}", instance.state.unwrap().name.unwrap());
+                    println!("LaunchTime: {}", convert_date_time(instance.launch_time));
+                    let tags = instance.tags.unwrap_or_default();
+                    let target_tags: Vec<aws_sdk_ec2::model::Tag> = tags.into_iter()
+                                    .filter(|tag| tag.key.is_some())
+                                    .filter(|tag| tag.key.as_ref().unwrap().eq_ignore_ascii_case("user")
+                                                        || tag.key.as_ref().unwrap().eq_ignore_ascii_case("name"))
+                                    .collect();
+                    match target_tags.len() {
+                        0 => println!("no target tags"),
+                        _ => {
+                            for target_tag in target_tags {
+                                println!("{}={}", target_tag.key.unwrap_or("no key".to_string()), target_tag.value.unwrap_or("no value".to_string()));
+                            }
+                        }
+                    };
+                    // println!("user={}", user);
+                    // for tag in tags {
+                    //     println!("tag {}={}", tag.key().unwrap_or_default(), tag.value().unwrap_or_default());
+                    // }
+                    println!();
+            }
         }
     }
     println!("---- end ----");
