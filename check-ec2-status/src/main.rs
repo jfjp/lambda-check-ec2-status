@@ -121,13 +121,7 @@ async fn main() {
             .load()
             .await;
     
-        if cfg!(debug_assertions) {
-            let client = aws_sdk_sts::Client::new(&shared_config);
-            match client.get_caller_identity().send().await {
-                Ok(r) => { println!("arn={}", r.arn().unwrap()); },
-                Err(e) => { panic!("{}", e); }
-            };
-        }
+        let account = get_account(&shared_config).await;
     
         let regions = get_regions(&shared_config).await;
         for region in regions {
@@ -135,28 +129,35 @@ async fn main() {
             println!("region={}", region.region_name.as_ref().unwrap());
             let instances = get_target_instances(region, &shared_config, &param).await;
             for instance in instances {
-                    println!("Instance ID: {}", instance.instance_id.unwrap());
-                    println!("State:       {:?}", instance.state.unwrap().name.unwrap());
-                    println!("LaunchTime: {}", convert_date_time(instance.launch_time));
-                    let tags = instance.tags.unwrap_or_default();
-                    let target_tags = collect_tags_to_report(tags);
-                    match target_tags.len() {
-                        0 => println!("no target tags"),
-                        _ => {
-                            for target_tag in target_tags {
-                                println!("{}={}", target_tag.key.unwrap_or("no key".to_string()), target_tag.value.unwrap_or("no value".to_string()));
-                            }
+                println!("Account: {}", account);
+                println!("Instance ID: {}", instance.instance_id.unwrap());
+                println!("State:       {:?}", instance.state.unwrap().name.unwrap());
+                println!("LaunchTime: {}", convert_date_time(instance.launch_time));
+                let tags = instance.tags.unwrap_or_default();
+                let target_tags = collect_tags_to_report(tags);
+                match target_tags.len() {
+                    0 => println!("no target tags"),
+                    _ => {
+                        for target_tag in target_tags {
+                            println!("{}={}", target_tag.key.unwrap_or("no key".to_string()), target_tag.value.unwrap_or("no value".to_string()));
                         }
-                    };
-                    // println!("user={}", user);
-                    // for tag in tags {
-                    //     println!("tag {}={}", tag.key().unwrap_or_default(), tag.value().unwrap_or_default());
-                    // }
-                    println!();
+                    }
+                };
+                // println!("user={}", user);
+                // for tag in tags {
+                //     println!("tag {}={}", tag.key().unwrap_or_default(), tag.value().unwrap_or_default());
+                // }
+                println!();
             }
         }
     }
     println!("---- end ----");
+}
+
+async fn get_account(shared_config: &aws_config::Config) -> String {
+    let client = aws_sdk_sts::Client::new(&shared_config);
+    let resp = client.get_caller_identity().send().await.unwrap();
+    resp.account.unwrap()
 }
 
 fn get_datetime_str(date_time: aws_smithy_types::date_time::DateTime, offset_hour: i32) -> String {
