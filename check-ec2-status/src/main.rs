@@ -108,10 +108,7 @@ async fn main() {
     // let production_tag_key = std::env::var("PRODUCTION_TAG_KEY").unwrap_or("Environment".to_string());
     // let production_tag_value = std::env::var("PRODUCTION_TAG_VALUE").unwrap_or("production".to_string());
     for param in params {
-        let role_arn = param.role_arn;
-        let state_names = param.state_name;
-        let production_tag_key = param.production_tag_key;
-        let production_tag_value = param.production_tag_value;
+        let role_arn = &param.role_arn;
         let credentials_provider = assume_role(&role_arn).await;
         let region_provider = RegionProviderChain::default_provider().or_else("us-east-1");
         let shared_config = aws_config::from_env()
@@ -131,9 +128,9 @@ async fn main() {
     
         let regions = get_regions(&shared_config).await;
         for region in regions {
-            let region = to_aws_region(region);
-            let instances = get_ec2_instances(&shared_config, region, &state_names).await.unwrap();
-            let instances = get_target_instances(instances, &production_tag_key, &production_tag_value);
+            #[cfg(debug_assertions)]
+            println!("region={}", region.region_name.as_ref().unwrap());
+            let instances = get_target_instances(region, &shared_config, &param).await;
             for instance in instances {
                     println!("Instance ID: {}", instance.instance_id.unwrap());
                     println!("State:       {:?}", instance.state.unwrap().name.unwrap());
@@ -179,7 +176,6 @@ async fn get_regions(shared_config: &aws_config::Config) -> Vec<aws_sdk_ec2::mod
 fn to_aws_region(ec2_region: aws_sdk_ec2::model::Region) -> aws_types::region::Region {
     let region_name = ec2_region.region_name.unwrap_or_default();
     let region_name = region_name.clone();
-    println!("region={}", region_name);
     Region::new(region_name)
 }
 
@@ -194,6 +190,7 @@ async fn get_ec2_instances(shared_config: &aws_config::Config, region: Region, s
         .send().await.unwrap();
     let mut result = vec![];
     if resp.reservations().unwrap_or_default().is_empty() {
+        #[cfg(debug_assertions)]
         println!("no instance");
     } else {
         for reservation in resp.reservations.unwrap_or_default() {
@@ -205,7 +202,16 @@ async fn get_ec2_instances(shared_config: &aws_config::Config, region: Region, s
     Ok(result)
 }
 
-fn get_target_instances(instances: Vec<aws_sdk_ec2::model::Instance>, production_tag_key: &str, production_tag_value: &str) -> Vec<aws_sdk_ec2::model::Instance> {
+async fn get_target_instances(ec2_region: aws_sdk_ec2::model::Region, shared_config: &aws_config::Config, param: &Parameter) -> Vec<aws_sdk_ec2::model::Instance> {
+    let state_names = &param.state_name;
+    let production_tag_key = &param.production_tag_key;
+    let production_tag_value = &param.production_tag_value;
+    let region = to_aws_region(ec2_region);
+    let instances = get_ec2_instances(&shared_config, region, &state_names).await.unwrap();
+    filter_instances(instances, &production_tag_key, &production_tag_value)
+}
+
+fn filter_instances(instances: Vec<aws_sdk_ec2::model::Instance>, production_tag_key: &str, production_tag_value: &str) -> Vec<aws_sdk_ec2::model::Instance> {
     let mut result = vec![];
     for instance in instances {
        if instance.tags.is_none() {
