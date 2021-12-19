@@ -78,9 +78,12 @@ impl Parameter {
     }
 }
 
-fn get_suffix(s: String, prefix: String) -> String {
+fn get_suffix(s: String, prefix: String) -> Option<String> {
     let len = prefix.len();
-    s[..len].to_string()
+    if s.len() < len {
+        return None;
+    }
+    Some(s[len..].to_string())
 }
 
 #[tokio::main]
@@ -89,11 +92,11 @@ async fn main() {
     let role_arns: Vec<(String, String)> = std::env::vars().filter(|(key, _)| key.starts_with(&ROLE_ARN_KEY_PREFIX)).collect();
     let mut params: Vec<Parameter>  = vec![];
     for arn in role_arns {
-        let id = get_suffix(arn.0, ROLE_ARN_KEY_PREFIX.to_string());
+        let id = get_suffix(arn.0, ROLE_ARN_KEY_PREFIX.to_string()).unwrap_or("".to_string());
         let role_arn = arn.1;
         let state_names = std::env::var(format!("{}{}", "STATE_NAMES_", id)).unwrap_or("running".to_string());
-        let production_tag_key = std::env::var(format!("{}{}", "PRODUCTION_TAG_KEY", id)).unwrap_or("Environment".to_string());
-        let production_tag_value = std::env::var(format!("{}{}", "PRODUCTION_TAG_VALUE", id)).unwrap_or("production".to_string());
+        let production_tag_key = std::env::var(format!("{}{}", "PRODUCTION_TAG_KEY_", id)).unwrap_or("Environment".to_string());
+        let production_tag_value = std::env::var(format!("{}{}", "PRODUCTION_TAG_VALUE_", id)).unwrap_or("production".to_string());
         let param = Parameter::builder()
                     .state_name(state_names)
                     .production_tag_key(production_tag_key)
@@ -136,11 +139,7 @@ async fn main() {
                     println!("State:       {:?}", instance.state.unwrap().name.unwrap());
                     println!("LaunchTime: {}", convert_date_time(instance.launch_time));
                     let tags = instance.tags.unwrap_or_default();
-                    let target_tags: Vec<aws_sdk_ec2::model::Tag> = tags.into_iter()
-                                    .filter(|tag| tag.key.is_some())
-                                    .filter(|tag| tag.key.as_ref().unwrap().eq_ignore_ascii_case("user")
-                                                        || tag.key.as_ref().unwrap().eq_ignore_ascii_case("name"))
-                                    .collect();
+                    let target_tags = collect_tags_to_report(tags);
                     match target_tags.len() {
                         0 => println!("no target tags"),
                         _ => {
@@ -179,6 +178,14 @@ fn to_aws_region(ec2_region: aws_sdk_ec2::model::Region) -> aws_types::region::R
     Region::new(region_name)
 }
 
+fn collect_tags_to_report(tags: Vec<aws_sdk_ec2::model::Tag>) -> Vec<aws_sdk_ec2::model::Tag> {
+    tags.into_iter()
+        .filter(|tag| tag.key.is_some())
+        .filter(|tag| tag.key.as_ref().unwrap().eq_ignore_ascii_case("user")
+                            || tag.key.as_ref().unwrap().eq_ignore_ascii_case("name"))
+        .collect()
+}
+
 ///
 /// state_names comma separated instance-state-name
 /// 
@@ -212,6 +219,9 @@ async fn get_target_instances(ec2_region: aws_sdk_ec2::model::Region, shared_con
 }
 
 fn filter_instances(instances: Vec<aws_sdk_ec2::model::Instance>, production_tag_key: &str, production_tag_value: &str) -> Vec<aws_sdk_ec2::model::Instance> {
+    if instances.is_empty() {
+        return vec![];
+    }
     let mut result = vec![];
     for instance in instances {
        if instance.tags.is_none() {
