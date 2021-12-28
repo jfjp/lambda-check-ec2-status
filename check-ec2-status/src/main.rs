@@ -10,6 +10,7 @@ use aws_sdk_ec2;
 use aws_sdk_sts;
 use aws_smithy_types::date_time::DateTime;
 use chrono::{NaiveDateTime, FixedOffset, TimeZone};
+use futures;
 
 async fn assume_role(role_arn: &str) -> AssumeRoleProvider {
     let default_provider = Arc::new(default_provider().await) as Arc<dyn ProvideCredentials + 'static>;
@@ -24,7 +25,7 @@ fn convert_date_time(launch_time: Option<DateTime>) -> String {
     }
 }
 
-#[derive(Default, Debug)]
+#[derive(Default, Debug, Clone)]
 struct Parameter {
     #[warn(dead_code)]
     id: String,
@@ -120,35 +121,48 @@ async fn main() {
             .credentials_provider(credentials_provider)
             .load()
             .await;
-    
+
         let account = get_account(&shared_config).await;
-    
+
+        let mut handles = vec![];
         let regions = get_regions(&shared_config).await;
         for region in regions {
-            #[cfg(debug_assertions)]
-            println!("region={}", region.region_name.as_ref().unwrap());
-            let instances = get_target_instances(region, &shared_config, &param).await;
-            for instance in instances {
-                println!("Account: {}", account);
-                println!("Instance ID: {}", instance.instance_id.unwrap());
-                println!("State:       {:?}", instance.state.unwrap().name.unwrap());
-                println!("LaunchTime: {}", convert_date_time(instance.launch_time));
-                let tags = instance.tags.unwrap_or_default();
-                let target_tags = collect_tags_to_report(tags);
-                match target_tags.len() {
-                    0 => println!("no target tags"),
-                    _ => {
-                        for target_tag in target_tags {
-                            println!("{}={}", target_tag.key.unwrap_or("no key".to_string()), target_tag.value.unwrap_or("no value".to_string()));
-                        }
+            let temp_region = region.clone();
+            let region_name = temp_region.region_name;
+            let ec2_client = create_ec2_client(&shared_config, region);
+            let temp_param = param.clone();
+            handles.push(tokio::spawn(async {
+                #[cfg(debug_assertions)]
+                println!("region={}", region_name.unwrap());
+                let r = get_target_instances(ec2_client, temp_param).await;
+                r
+            }));
+        }
+        let mut instances: Vec<aws_sdk_ec2::model::Instance> = vec![];
+        let results = futures::future::join_all(handles).await;
+        for result in results {
+            result.unwrap().into_iter().for_each(|r| instances.push(r));
+        }
+        for instance in instances {
+            println!("Account: {}", account);
+            println!("Instance ID: {}", instance.instance_id.unwrap());
+            println!("State:       {:?}", instance.state.unwrap().name.unwrap());
+            println!("LaunchTime: {}", convert_date_time(instance.launch_time));
+            let tags = instance.tags.unwrap_or_default();
+            let target_tags = collect_tags_to_report(tags);
+            match target_tags.len() {
+                0 => println!("no target tags"),
+                _ => {
+                    for target_tag in target_tags {
+                        println!("{}={}", target_tag.key.unwrap_or("no key".to_string()), target_tag.value.unwrap_or("no value".to_string()));
                     }
-                };
-                // println!("user={}", user);
-                // for tag in tags {
-                //     println!("tag {}={}", tag.key().unwrap_or_default(), tag.value().unwrap_or_default());
-                // }
-                println!();
-            }
+                }
+            };
+            // println!("user={}", user);
+            // for tag in tags {
+            //     println!("tag {}={}", tag.key().unwrap_or_default(), tag.value().unwrap_or_default());
+            // }
+            println!();
         }
     }
     println!("---- end ----");
@@ -187,13 +201,16 @@ fn collect_tags_to_report(tags: Vec<aws_sdk_ec2::model::Tag>) -> Vec<aws_sdk_ec2
         .collect()
 }
 
+fn create_ec2_client(shared_config: &aws_config::Config, ec2_region: aws_sdk_ec2::model::Region) -> aws_sdk_ec2::Client {
+    let region = to_aws_region(ec2_region);
+    let config = aws_sdk_ec2::config::Builder::from(shared_config).region(Region::from(region)).build();
+    aws_sdk_ec2::Client::from_conf(config)
+}
 ///
 /// state_names comma separated instance-state-name
 /// 
-async fn get_ec2_instances(shared_config: &aws_config::Config, region: Region, state_names: &String) -> Result<Vec<aws_sdk_ec2::model::Instance>, Box<dyn std::error::Error>> {
-    let config = aws_sdk_ec2::config::Builder::from(shared_config).region(Region::from(region)).build();
-    let ec2 = aws_sdk_ec2::Client::from_conf(config);
-    let resp = ec2.describe_instances()
+async fn get_ec2_instances(ec2_client: aws_sdk_ec2::Client, state_names: &String) -> Result<Vec<aws_sdk_ec2::model::Instance>, Box<dyn std::error::Error>> {
+    let resp = ec2_client.describe_instances()
         .filters(Filter::builder().name("instance-state-name").values(state_names).build() )
         .send().await.unwrap();
     let mut result = vec![];
@@ -210,12 +227,12 @@ async fn get_ec2_instances(shared_config: &aws_config::Config, region: Region, s
     Ok(result)
 }
 
-async fn get_target_instances(ec2_region: aws_sdk_ec2::model::Region, shared_config: &aws_config::Config, param: &Parameter) -> Vec<aws_sdk_ec2::model::Instance> {
+async fn get_target_instances(ec2_client: aws_sdk_ec2::Client, param: Parameter) -> Vec<aws_sdk_ec2::model::Instance> {
     let state_names = &param.state_name;
     let production_tag_key = &param.production_tag_key;
     let production_tag_value = &param.production_tag_value;
-    let region = to_aws_region(ec2_region);
-    let instances = get_ec2_instances(&shared_config, region, &state_names).await.unwrap();
+    // let region = to_aws_region(ec2_region);
+    let instances = get_ec2_instances(ec2_client, &state_names).await.unwrap();
     filter_instances(instances, &production_tag_key, &production_tag_value)
 }
 
