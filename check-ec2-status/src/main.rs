@@ -30,12 +30,12 @@ fn convert_date_time(launch_time: Option<DateTime>) -> String {
 
 #[tokio::main]
 async fn main() {
-    let params: Vec<parameter::Parameter>  = parameter::ParameterBuilder::from_env(std::env::vars());
+    let param  = parameter::ParameterBuilder::from_env(std::env::vars());
     // let role_arn = std::env::var("ROLE_ARN_1").unwrap();
     // let state_names = std::env::var("STATE_NAMES").unwrap_or("running".to_string());
     // let production_tag_key = std::env::var("PRODUCTION_TAG_KEY").unwrap_or("Environment".to_string());
     // let production_tag_value = std::env::var("PRODUCTION_TAG_VALUE").unwrap_or("production".to_string());
-    for param in params {
+    // for param in params {
         let role_arn = &param.role_arn;
         let credentials_provider = assume_role(&role_arn).await;
         let region_provider = RegionProviderChain::default_provider().or_else("us-east-1");
@@ -88,7 +88,7 @@ async fn main() {
             // }
             println!();
         }
-    }
+    // }
     println!("---- end ----");
 }
 

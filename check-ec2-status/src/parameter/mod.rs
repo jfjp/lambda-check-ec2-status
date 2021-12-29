@@ -21,10 +21,10 @@ pub struct ParameterBuilder {
     production_tag_value: String
 }
 
-const ROLE_ARN_KEY_PREFIX: &str = "ROLE_ARN_";
-const STATE_NAMES_PREFIX: &str =  "STATE_NAMES_";
-const PRODUCTION_TAG_KEY_PREFIX: &str = "PRODUCTION_TAG_KEY_";
-const PRODUCTION_TAG_VALUE_PREFIX: &str = "PRODUCTION_TAG_VALUE_";
+const ROLE_ARN_KEY: &str = "ROLE_ARN";
+const STATE_NAMES: &str =  "STATE_NAMES";
+const PRODUCTION_TAG_KEY: &str = "PRODUCTION_TAG_KEY";
+const PRODUCTION_TAG_VALUE: &str = "PRODUCTION_TAG_VALUE";
 const DEFAULT_STATE_NAMES: &str = "running";
 const DEFAULT_PRODUCTION_TAG_KEY: &str = "Environment";
 const DEFAULT_PRODUCTION_TAG_VALUE: &str = "production";
@@ -47,27 +47,22 @@ impl ParameterBuilder {
     }
 
 
-    pub fn from_env(_env: std::env::Vars) -> Vec<Parameter> {
-        let mut role_arns: Vec<(String, String)> = std::env::vars().filter(|(key, _)| key.starts_with(ROLE_ARN_KEY_PREFIX)).collect();
-        role_arns.sort();
-        let mut params: Vec<Parameter>  = vec![];
+    pub fn from_env(_env: std::env::Vars) -> Parameter {
+        let role_arn = std::env::var(ROLE_ARN_KEY).unwrap(); // .filter(|(key, _)| key.eq(ROLE_ARN_KEY)).collect();
         
-        for arn in role_arns {
-            let id = get_suffix(arn.0, ROLE_ARN_KEY_PREFIX.to_string()).unwrap_or("".to_string());
-            let role_arn = arn.1;
-            let state_names = std::env::var(format!("{}{}", STATE_NAMES_PREFIX.to_string(), id)).unwrap_or(DEFAULT_STATE_NAMES.to_string());
-            let production_tag_key = std::env::var(format!("{}{}",PRODUCTION_TAG_KEY_PREFIX.to_string(), id)).unwrap_or(DEFAULT_PRODUCTION_TAG_KEY.to_string());
-            let production_tag_value = std::env::var(format!("{}{}",PRODUCTION_TAG_VALUE_PREFIX.to_string(), id)).unwrap_or(DEFAULT_PRODUCTION_TAG_VALUE.to_string());
-            let param = ParameterBuilder::new()
-                        .state_name(state_names)
-                        .production_tag_key(production_tag_key)
-                        .production_tag_value(production_tag_value)
-                        .create(id, role_arn);
-    
-            println!("param={:?}", param);
-            params.push(param);
-        }
-        params
+        let id = String::default();
+        let state_names = std::env::var(STATE_NAMES).unwrap_or(DEFAULT_STATE_NAMES.to_string());
+        let production_tag_key = std::env::var(PRODUCTION_TAG_KEY).unwrap_or(DEFAULT_PRODUCTION_TAG_KEY.to_string());
+        let production_tag_value = std::env::var(PRODUCTION_TAG_VALUE).unwrap_or(DEFAULT_PRODUCTION_TAG_VALUE.to_string());
+        let param = ParameterBuilder::new()
+                    .state_name(state_names)
+                    .production_tag_key(production_tag_key)
+                    .production_tag_value(production_tag_value)
+                    .create(id, role_arn);
+
+        println!("param={:?}", param);
+        // params.push(param);
+        param
     }
     pub fn create(mut self, id: String, role_arn: String) -> Parameter {
         self.id = id;
@@ -120,102 +115,47 @@ mod test_parameter_builder {
 
     #[test]
     fn from_env_ok() {
-        for i in 1..=2 {
-            let id = i.to_string();
-            std::env::set_var(ROLE_ARN_KEY_PREFIX.to_string() + &id, "r".to_string() + &id);
-            std::env::set_var(STATE_NAMES_PREFIX.to_string() + &id, "s".to_string() + &id);
-            std::env::set_var(PRODUCTION_TAG_KEY_PREFIX.to_string() + &id, "k".to_string() + &id);
-            std::env::set_var(PRODUCTION_TAG_VALUE_PREFIX.to_string() + &id, "v".to_string() + &id);
-        }
-        let params = ParameterBuilder::from_env(std::env::vars());
-        assert!(params.len() == 2);
-        for param in params {
-            match param.id.as_str() {
-                "1" | "2" => {
-                    let id = param.id;
-                    assert!(param.role_arn == "r".to_string() + &id);
-                    assert!(param.state_name == "s".to_string() + &id);
-                    assert!(param.production_tag_key == "k".to_string() + &id);
-                    assert!(param.production_tag_value == "v".to_string() + &id);
-                },
-                _ => {
-                    panic!("unexpected param.id={}", param.id);
-                }
-            }
-        }
-        // for i in 1..=2 {
-        //     let id = i.to_string();
-        //     let param = &params[i - 1];
-        //     println!("result[{}] param={:?}", &id, param);
-        //     assert!(param.id == id);
-        //     assert!(param.role_arn == "r".to_string() + &id);
-        //     assert!(param.state_name == "s".to_string() + &id);
-        //     assert!(param.production_tag_key == "k".to_string() + &id);
-        //     assert!(param.production_tag_value == "v".to_string() + &id);
-        // }
-    }
-}
-
-fn get_suffix(s: String, prefix: String) -> Option<String> {
-    let len = prefix.len();
-    if s.len() <= len {
-        return None;
-    }
-    if s.starts_with(&prefix) == false {
-        return None;
-    }
-    Some(s[len..].to_string())
-}
-
-#[cfg(test)]
-mod test_function {
-    use super::*;
-
-    #[test]
-    fn get_suffix_ok() {
-        let s = "test123".to_string();
-        let prefix = "test".to_string();
-        let suffix = get_suffix(s, prefix);
-        assert!(suffix.unwrap() == "123");
+        std::env::remove_var(ROLE_ARN_KEY);
+        std::env::remove_var(STATE_NAMES);
+        std::env::remove_var(PRODUCTION_TAG_KEY);
+        std::env::remove_var(PRODUCTION_TAG_VALUE);
+        std::env::set_var(ROLE_ARN_KEY, "r");
+        std::env::set_var(STATE_NAMES, "s");
+        std::env::set_var(PRODUCTION_TAG_KEY, "k");
+        std::env::set_var(PRODUCTION_TAG_VALUE, "v");
+        let param = ParameterBuilder::from_env(std::env::vars());
+        assert!(param.id == String::default());
+        assert!(param.role_arn == "r".to_string());
+        assert!(param.state_name == "s".to_string());
+        assert!(param.production_tag_key == "k".to_string());
+        assert!(param.production_tag_value == "v".to_string());
     }
 
     #[test]
-    fn get_suffix_no_suffix() {
-        let s = "test123".to_string();
-        let prefix = "test123".to_string();
-        let suffix = get_suffix(s, prefix);
-        assert!(suffix.is_none());
+    #[should_panic]
+    fn from_env_no_role_arn() {
+        std::env::remove_var(ROLE_ARN_KEY);
+        std::env::remove_var(STATE_NAMES);
+        std::env::remove_var(PRODUCTION_TAG_KEY);
+        std::env::remove_var(PRODUCTION_TAG_VALUE);
+        std::env::set_var(STATE_NAMES, "s");
+        std::env::set_var(PRODUCTION_TAG_KEY, "k");
+        std::env::set_var(PRODUCTION_TAG_VALUE, "v");
+        ParameterBuilder::from_env(std::env::vars());
     }
 
     #[test]
-    fn get_suffix_empty_string() {
-        let s = "".to_string();
-        let prefix = "test".to_string();
-        let suffix = get_suffix(s, prefix);
-        assert!(suffix.is_none());
-    }
-
-    #[test]
-    fn get_suffix_empty_prefix() {
-        let s = "test123".to_string();
-        let prefix = "".to_string();
-        let suffix = get_suffix(s, prefix);
-        assert!(suffix.unwrap() == "test123");
-    }
-
-    #[test]
-    fn get_suffix_too_long_prefix() {
-        let s = "test123".to_string();
-        let prefix = "test1234".to_string();
-        let suffix = get_suffix(s, prefix);
-        assert!(suffix.is_none());
-    }
-
-    #[test]
-    fn get_suffix_prefix_does_not_match() {
-        let s = "test123".to_string();
-        let prefix = "x".to_string();
-        let suffix = get_suffix(s, prefix);
-        assert!(suffix.is_none());
+    fn from_env_ok_default() {
+        std::env::remove_var(ROLE_ARN_KEY);
+        std::env::remove_var(STATE_NAMES);
+        std::env::remove_var(PRODUCTION_TAG_KEY);
+        std::env::remove_var(PRODUCTION_TAG_VALUE);
+        std::env::set_var(ROLE_ARN_KEY, "r1");
+        let param = ParameterBuilder::from_env(std::env::vars());
+        assert!(param.id == String::default());
+        assert!(param.role_arn == "r1".to_string());
+        assert!(param.state_name == DEFAULT_STATE_NAMES);
+        assert!(param.production_tag_key == DEFAULT_PRODUCTION_TAG_KEY);
+        assert!(param.production_tag_value == DEFAULT_PRODUCTION_TAG_VALUE);
     }
 }
