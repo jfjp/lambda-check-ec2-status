@@ -12,6 +12,8 @@ use aws_smithy_types::date_time::DateTime;
 use chrono::{NaiveDateTime, FixedOffset, TimeZone};
 use futures;
 
+mod parameter;
+
 async fn assume_role(role_arn: &str) -> AssumeRoleProvider {
     let default_provider = Arc::new(default_provider().await) as Arc<dyn ProvideCredentials + 'static>;
     let credentials_provider = AssumeRoleProvider::builder(role_arn).region(Region::from_static("aws-global")).build(default_provider);
@@ -25,88 +27,10 @@ fn convert_date_time(launch_time: Option<DateTime>) -> String {
     }
 }
 
-#[derive(Default, Debug, Clone)]
-struct Parameter {
-    #[warn(dead_code)]
-    id: String,
-    role_arn: String,
-    state_name: String,
-    production_tag_key: String,
-    production_tag_value: String
-}
-
-#[derive(Default)]
-struct ParameterBuilder {
-    id: String,
-    role_arn: String,
-    state_name: String,
-    production_tag_key: String,
-    production_tag_value: String
-}
-
-impl ParameterBuilder {
-    fn new() -> Self {
-        ParameterBuilder::default()
-    }
-    fn state_name(mut self, input: String) -> Self {
-        self.state_name = input;
-        self
-    }
-    fn production_tag_key(mut self, input: String) -> Self {
-        self.production_tag_key = input;
-        self
-    }
-    fn production_tag_value(mut self, input: String) -> Self {
-        self.production_tag_value = input;
-        self
-    }
-    fn create(mut self, id: String, role_arn: String) -> Parameter {
-        self.id = id;
-        self.role_arn = role_arn;
-        Parameter {
-            id: self.id,
-            role_arn: self.role_arn,
-            state_name: self.state_name,
-            production_tag_key: self.production_tag_key,
-            production_tag_value: self.production_tag_value
-        }
-    }
-}
-
-impl Parameter {
-    fn builder() -> ParameterBuilder {
-        ParameterBuilder::new()
-    }
-}
-
-fn get_suffix(s: String, prefix: String) -> Option<String> {
-    let len = prefix.len();
-    if s.len() < len {
-        return None;
-    }
-    Some(s[len..].to_string())
-}
 
 #[tokio::main]
 async fn main() {
-    const ROLE_ARN_KEY_PREFIX: &str = "ROLE_ARN_";
-    let role_arns: Vec<(String, String)> = std::env::vars().filter(|(key, _)| key.starts_with(&ROLE_ARN_KEY_PREFIX)).collect();
-    let mut params: Vec<Parameter>  = vec![];
-    for arn in role_arns {
-        let id = get_suffix(arn.0, ROLE_ARN_KEY_PREFIX.to_string()).unwrap_or("".to_string());
-        let role_arn = arn.1;
-        let state_names = std::env::var(format!("{}{}", "STATE_NAMES_", id)).unwrap_or("running".to_string());
-        let production_tag_key = std::env::var(format!("{}{}", "PRODUCTION_TAG_KEY_", id)).unwrap_or("Environment".to_string());
-        let production_tag_value = std::env::var(format!("{}{}", "PRODUCTION_TAG_VALUE_", id)).unwrap_or("production".to_string());
-        let param = Parameter::builder()
-                    .state_name(state_names)
-                    .production_tag_key(production_tag_key)
-                    .production_tag_value(production_tag_value)
-                    .create(id, role_arn);
-
-        println!("param={:?}", param);
-        params.push(param);
-    }
+    let params: Vec<parameter::Parameter>  = parameter::ParameterBuilder::from_env(std::env::vars());
     // let role_arn = std::env::var("ROLE_ARN_1").unwrap();
     // let state_names = std::env::var("STATE_NAMES").unwrap_or("running".to_string());
     // let production_tag_key = std::env::var("PRODUCTION_TAG_KEY").unwrap_or("Environment".to_string());
@@ -227,7 +151,7 @@ async fn get_ec2_instances(ec2_client: aws_sdk_ec2::Client, state_names: &String
     Ok(result)
 }
 
-async fn get_target_instances(ec2_client: aws_sdk_ec2::Client, param: Parameter) -> Vec<aws_sdk_ec2::model::Instance> {
+async fn get_target_instances(ec2_client: aws_sdk_ec2::Client, param: parameter::Parameter) -> Vec<aws_sdk_ec2::model::Instance> {
     let state_names = &param.state_name;
     let production_tag_key = &param.production_tag_key;
     let production_tag_value = &param.production_tag_value;
