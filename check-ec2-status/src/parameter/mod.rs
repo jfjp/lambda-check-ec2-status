@@ -29,39 +29,44 @@ const DEFAULT_STATE_NAMES: &str = "running";
 const DEFAULT_PRODUCTION_TAG_KEY: &str = "Environment";
 const DEFAULT_PRODUCTION_TAG_VALUE: &str = "production";
 
+fn get_var<'a>(_env: &'a std::collections::HashMap<String, String>, key: &'a str, default: &'a str) -> &'a str {
+    match _env.get(key) {
+        Some(v) => v.as_str(),
+        None => default
+    }
+}
+
 impl ParameterBuilder {
     pub fn new() -> Self {
         ParameterBuilder::default()
     }
-    pub fn state_name(mut self, input: String) -> Self {
-        self.state_name = input;
+    pub fn state_name(mut self, input: impl Into<String>) -> Self {
+        self.state_name = input.into();
         self
     }
-    pub fn production_tag_key(mut self, input: String) -> Self {
-        self.production_tag_key = input;
+    pub fn production_tag_key(mut self, input: impl Into<String>) -> Self {
+        self.production_tag_key = input.into();
         self
     }
-    pub fn production_tag_value(mut self, input: String) -> Self {
-        self.production_tag_value = input;
+    pub fn production_tag_value(mut self, input: impl Into<String>) -> Self {
+        self.production_tag_value = input.into();
         self
     }
 
-
-    pub fn from_env(_env: std::env::Vars) -> Parameter {
-        let role_arn = std::env::var(ROLE_ARN_KEY).unwrap(); // .filter(|(key, _)| key.eq(ROLE_ARN_KEY)).collect();
+    pub fn from_env(_env: std::collections::HashMap<String, String>)  -> Parameter  {
+        let role_arn = _env.get(ROLE_ARN_KEY).unwrap(); // .filter(|(key, _)| key.eq(ROLE_ARN_KEY)).collect();
         
         let id = String::default();
-        let state_names = std::env::var(STATE_NAMES).unwrap_or(DEFAULT_STATE_NAMES.to_string());
-        let production_tag_key = std::env::var(PRODUCTION_TAG_KEY).unwrap_or(DEFAULT_PRODUCTION_TAG_KEY.to_string());
-        let production_tag_value = std::env::var(PRODUCTION_TAG_VALUE).unwrap_or(DEFAULT_PRODUCTION_TAG_VALUE.to_string());
+        let state_names = get_var(&_env, &STATE_NAMES, &DEFAULT_STATE_NAMES);
+        let production_tag_key = get_var(&_env, &PRODUCTION_TAG_KEY, &DEFAULT_PRODUCTION_TAG_KEY);
+        let production_tag_value = get_var(&_env, &PRODUCTION_TAG_VALUE, &DEFAULT_PRODUCTION_TAG_VALUE);
         let param = ParameterBuilder::new()
                     .state_name(state_names)
                     .production_tag_key(production_tag_key)
                     .production_tag_value(production_tag_value)
-                    .create(id, role_arn);
-
+                    .create(id, role_arn.clone());
+        #[cfg(debug_assertions)]
         println!("param={:?}", param);
-        // params.push(param);
         param
     }
     pub fn create(mut self, id: String, role_arn: String) -> Parameter {
@@ -77,10 +82,36 @@ impl ParameterBuilder {
     }
 }
 
+#[cfg(test)]
+mod test_function {
+    use std::collections::HashMap;
+    use super::*;
+
+    #[test]
+    fn get_var_ok() {
+        let mut map = HashMap::new();
+        map.insert("k".to_string(), "v".to_string());
+        assert!(get_var(&map, "k", "err") == "v");
+    }
+
+    #[test]
+    fn get_var_use_default() {
+        let mut map = HashMap::new();
+        map.insert("k".to_string(), "v".to_string());
+        assert!(get_var(&map, "unknown key", "def") == "def");
+    }
+
+    #[test]
+    fn get_var_empty() {
+        let map: HashMap<String, String> = HashMap::new();
+        assert!(get_var(&map, "unknown key", "def") == "def");
+    }
+}
 
 
 #[cfg(test)]
 mod test_parameter_builder {
+    use std::collections::HashMap;
     use super::*;
 
     #[test]
@@ -115,15 +146,12 @@ mod test_parameter_builder {
 
     #[test]
     fn from_env_ok() {
-        std::env::remove_var(ROLE_ARN_KEY);
-        std::env::remove_var(STATE_NAMES);
-        std::env::remove_var(PRODUCTION_TAG_KEY);
-        std::env::remove_var(PRODUCTION_TAG_VALUE);
-        std::env::set_var(ROLE_ARN_KEY, "r");
-        std::env::set_var(STATE_NAMES, "s");
-        std::env::set_var(PRODUCTION_TAG_KEY, "k");
-        std::env::set_var(PRODUCTION_TAG_VALUE, "v");
-        let param = ParameterBuilder::from_env(std::env::vars());
+        let mut _env = HashMap::new();
+        _env.insert(ROLE_ARN_KEY.to_string(), "r".to_string());
+        _env.insert(STATE_NAMES.to_string(), "s".to_string());
+        _env.insert(PRODUCTION_TAG_KEY.to_string(), "k".to_string());
+        _env.insert(PRODUCTION_TAG_VALUE.to_string(), "v".to_string());
+        let param = ParameterBuilder::from_env(_env);
         assert!(param.id == String::default());
         assert!(param.role_arn == "r".to_string());
         assert!(param.state_name == "s".to_string());
@@ -134,24 +162,20 @@ mod test_parameter_builder {
     #[test]
     #[should_panic]
     fn from_env_no_role_arn() {
-        std::env::remove_var(ROLE_ARN_KEY);
-        std::env::remove_var(STATE_NAMES);
-        std::env::remove_var(PRODUCTION_TAG_KEY);
-        std::env::remove_var(PRODUCTION_TAG_VALUE);
-        std::env::set_var(STATE_NAMES, "s");
-        std::env::set_var(PRODUCTION_TAG_KEY, "k");
-        std::env::set_var(PRODUCTION_TAG_VALUE, "v");
-        ParameterBuilder::from_env(std::env::vars());
+        let mut _env = HashMap::new();
+        // _env.push((ROLE_ARN_KEY.to_string(), "r".to_string()));
+        _env.insert(STATE_NAMES.to_string(), "s".to_string());
+        _env.insert(PRODUCTION_TAG_KEY.to_string(), "k".to_string());
+        _env.insert(PRODUCTION_TAG_VALUE.to_string(), "v".to_string());
+
+        ParameterBuilder::from_env(_env);
     }
 
     #[test]
     fn from_env_ok_default() {
-        std::env::remove_var(ROLE_ARN_KEY);
-        std::env::remove_var(STATE_NAMES);
-        std::env::remove_var(PRODUCTION_TAG_KEY);
-        std::env::remove_var(PRODUCTION_TAG_VALUE);
-        std::env::set_var(ROLE_ARN_KEY, "r1");
-        let param = ParameterBuilder::from_env(std::env::vars());
+        let mut _env = HashMap::new();
+        _env.insert(ROLE_ARN_KEY.to_string(), "r1".to_string());
+        let param = ParameterBuilder::from_env(_env);
         assert!(param.id == String::default());
         assert!(param.role_arn == "r1".to_string());
         assert!(param.state_name == DEFAULT_STATE_NAMES);

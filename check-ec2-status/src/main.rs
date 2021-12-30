@@ -30,7 +30,11 @@ fn convert_date_time(launch_time: Option<DateTime>) -> String {
 
 #[tokio::main]
 async fn main() {
-    let param  = parameter::ParameterBuilder::from_env(std::env::vars());
+    let mut _env = std::collections::HashMap::new();
+    for (key,value) in std::env::vars().into_iter() {
+        _env.insert(key, value);
+    }
+    let param  = parameter::ParameterBuilder::from_env(_env);
     // let role_arn = std::env::var("ROLE_ARN_1").unwrap();
     // let state_names = std::env::var("STATE_NAMES").unwrap_or("running".to_string());
     // let production_tag_key = std::env::var("PRODUCTION_TAG_KEY").unwrap_or("Environment".to_string());
