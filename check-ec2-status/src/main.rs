@@ -19,12 +19,12 @@ use aws_lambda_events::event::sns::SnsEvent;
 mod parameter;
 mod message;
 
-pub static ACCOUNT_ID_KEY: &str = "ACCOUNT_ID";
-pub static ROLE_ARN_KEY: &str = "ROLE_ARN";
-pub static STATE_NAMES: &str =  "STATE_NAMES";
-pub static PRODUCTION_TAG_KEY: &str = "PRODUCTION_TAG_KEY";
-pub static PRODUCTION_TAG_VALUE: &str = "PRODUCTION_TAG_VALUE";
-pub static ROOM_ID_KEY: &str = "ROOM_ID";
+pub const ACCOUNT_ID_KEY: &str = "ACCOUNT_ID";
+pub const ROLE_ARN_KEY: &str = "ROLE_ARN";
+pub const STATE_NAMES: &str =  "STATE_NAMES";
+pub const PRODUCTION_TAG_KEY: &str = "PRODUCTION_TAG_KEY";
+pub const PRODUCTION_TAG_VALUE: &str = "PRODUCTION_TAG_VALUE";
+pub const ROOM_ID_KEY: &str = "ROOM_ID";
 
 async fn assume_role(role_arn: &str) -> AssumeRoleProvider {
     let default_provider = Arc::new(default_provider().await) as Arc<dyn ProvideCredentials + 'static>;
