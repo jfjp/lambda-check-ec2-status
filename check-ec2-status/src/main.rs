@@ -26,8 +26,9 @@ pub const EXCLUDE_TAG_NAME: &str = "EXCLUDE_TAG_NAME";
 pub const EXCLUDE_TAG_VALUE: &str = "EXCLUDE_TAG_VALUE";
 pub const ROOM_ID_KEY: &str = "ROOM_ID";
 
-async fn assume_role(role_arn: &str) -> AssumeRoleProvider {
-    let default_provider = Arc::new(default_provider().await) as Arc<dyn ProvideCredentials + 'static>;
+async fn assume_role(role_arn: &str) -> AssumeRoleProvider { // AssumeRoleProvider {
+    let default_provider = default_provider().await;
+    let default_provider = Arc::new(default_provider) as Arc<dyn ProvideCredentials + 'static>;
     let credentials_provider = AssumeRoleProvider::builder(role_arn).region(Region::from_static("aws-global")).build(default_provider);
     credentials_provider
 }
@@ -74,14 +75,22 @@ async fn handler(input: parameter::input::Input) -> Result<Value, Error> {
     let map: HashMap<String, String> = input.into();
     let param  = parameter::Parameter::from(map);
     let role_arn = &param.role_arn;
-    let credentials_provider = assume_role(&role_arn).await;
     let region_provider = RegionProviderChain::default_provider().or_else("us-east-1");
-    let shared_config = aws_config::from_env()
+    let mut config_loader = aws_config::from_env()
         // just to get regions from ec2 service
-        .region(region_provider)
-        .credentials_provider(credentials_provider)
-        .load()
-        .await;
+        .region(region_provider);
+    if param.role_arn.is_some() {
+        let role_arn = role_arn.as_ref().unwrap();
+        let credentials_provider = assume_role(&role_arn).await;
+        config_loader = config_loader.credentials_provider(credentials_provider)
+    }
+    let shared_config = config_loader.load().await;
+    // let shared_config = aws_config::from_env()
+    //     // just to get regions from ec2 service
+    //     .region(region_provider)
+    //     .credentials_provider(credentials_provider)
+    //     .load()
+    //     .await;
 
     let account = get_account(&shared_config).await;
 
@@ -104,7 +113,9 @@ async fn handler(input: parameter::input::Input) -> Result<Value, Error> {
     for result in results {
         result.unwrap().into_iter().for_each(|r| instances.push(r));
     }
-    let mut message = message::Message::new(param.room_id, param.account_id);
+    let mut message = message::Message::new()
+                            .room_id(param.room_id)
+                            .account_id(param.account_id);
     for instance in instances {
         println!("Account: {}", account);
         println!("Instance ID: {}", &instance.instance_id.unwrap());
