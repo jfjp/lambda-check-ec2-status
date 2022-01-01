@@ -19,7 +19,6 @@ use aws_lambda_events::event::sns::SnsEvent;
 mod parameter;
 mod message;
 
-pub const ACCOUNT_ID: &str = "ACCOUNT_ID";
 pub const ROLE_ARN: &str = "ROLE_ARN";
 pub const STATE_NAMES: &str =  "STATE_NAMES";
 pub const EXCLUDE_TAG_NAME: &str = "EXCLUDE_TAG_NAME";
@@ -48,7 +47,6 @@ async fn main() -> Result<(), Error> {
     // let tag_name = std::env::var(EXCLUDE_TAG_NAME).unwrap();
     // let tag_value = std::env::var(EXCLUDE_TAG_VALUE).unwrap();
     // let input = parameter::input::Input {
-    //     account_id: "123".to_string(),
     //     room_id: "room_test".to_string(),
     //     role_arn: role_arn.clone(),
     //     state_names: state_names.clone(),
@@ -115,7 +113,7 @@ async fn handler(input: parameter::input::Input) -> Result<Value, Error> {
     }
     let mut message = message::Message::new()
                             .room_id(param.room_id)
-                            .account_id(param.account_id);
+                            .account_id(Some(&account));
     for instance in instances {
         println!("Account: {}", account);
         println!("Instance ID: {}", &instance.instance_id.unwrap());

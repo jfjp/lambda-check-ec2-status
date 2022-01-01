@@ -4,8 +4,6 @@
 
 以下をSNSイベントとして受け取る
 
-- アカウントID
-  - 省略可能
 - 処理実行時にassume-roleするrole arn
   - 指定されていなければassume-roleしない
 - 対象となる状態(EC2 state, runningやstoppedなど)
@@ -16,7 +14,6 @@
 - 送信先chatwork room id
 ```
 {
-    "account_id": "account id",
     "role_arn": "role arn",
     "state_names": "state names",
     "production_tag_key": "tag key to exclude",
