@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 pub mod input;
 
 #[derive(Default, Debug, Clone)]
@@ -10,35 +12,11 @@ pub struct Parameter {
     pub room_id: String
 }
 
-trait FromEnv<T> {
-    fn from_env(env: T) -> Vec<Parameter>;
-}
+// trait From<T> {
+//     fn from_map(env: T) -> Vec<Parameter>;
+// }
 
-#[derive(Default, Debug)]
-pub struct ParameterBuilder {
-    account_id: String,
-    role_arn: String,
-    state_name: String,
-    production_tag_key: String,
-    production_tag_value: String,
-    room_id: String
-}
-
-const DEFAULT_STATE_NAMES: &str = "running";
-const DEFAULT_PRODUCTION_TAG_KEY: &str = "Environment";
-const DEFAULT_PRODUCTION_TAG_VALUE: &str = "production";
-
-fn get_var<'a>(_env: &'a std::collections::HashMap<String, String>, key: &'a str, default: &'a str) -> &'a str {
-    match _env.get(key) {
-        Some(v) => v.as_str(),
-        None => default
-    }
-}
-
-impl ParameterBuilder {
-    pub fn new() -> Self {
-        ParameterBuilder::default()
-    }
+impl Parameter {
     pub fn account_id(mut self, input: impl Into<String>) -> Self {
         self.account_id = input.into();
         self
@@ -63,35 +41,38 @@ impl ParameterBuilder {
         self.room_id = input.into();
         self
     }
+}
 
-    pub fn from_env(_env: std::collections::HashMap<String, String>)  -> Parameter  {
-        let account_id = get_var(&_env, &crate::ACCOUNT_ID, "");
-        let role_arn = get_var(&_env, &crate::ROLE_ARN, "");
-        let state_names = get_var(&_env, &crate::STATE_NAMES, &DEFAULT_STATE_NAMES);
-        let production_tag_key = get_var(&_env, &crate::EXCLUDE_TAG_NAME, &DEFAULT_PRODUCTION_TAG_KEY);
-        let production_tag_value = get_var(&_env, &crate::EXCLUDE_TAG_VALUE, &DEFAULT_PRODUCTION_TAG_VALUE);
-        let room_id = get_var(&_env, &crate::ROOM_ID_KEY, "");
-        let param = ParameterBuilder::new()
+impl From<HashMap<String, String>> for Parameter {
+    fn from(map: HashMap<String, String>) -> Parameter {
+        let account_id = get_var(&map, &crate::ACCOUNT_ID, "");
+        let role_arn = get_var(&map, &crate::ROLE_ARN, "");
+        let state_names = get_var(&map, &crate::STATE_NAMES, &DEFAULT_STATE_NAMES);
+        let production_tag_key = get_var(&map, &crate::EXCLUDE_TAG_NAME, &DEFAULT_PRODUCTION_TAG_KEY);
+        let production_tag_value = get_var(&map, &crate::EXCLUDE_TAG_VALUE, &DEFAULT_PRODUCTION_TAG_VALUE);
+        let room_id = get_var(&map, &crate::ROOM_ID_KEY, "");
+        let param = Parameter::default()
                     .account_id(account_id)
                     .role_arn(role_arn)
                     .state_name(state_names)
                     .production_tag_key(production_tag_key)
                     .production_tag_value(production_tag_value)
-                    .room_id(room_id)
-                    .create();
+                    .room_id(room_id);
         #[cfg(debug_assertions)]
         println!("param={:?}", param);
         param
+
     }
-    pub fn create(self) -> Parameter {
-        Parameter {
-            account_id: self.account_id,
-            role_arn: self.role_arn,
-            state_name: self.state_name,
-            production_tag_key: self.production_tag_key,
-            production_tag_value: self.production_tag_value,
-            room_id: self.room_id
-        }
+}
+
+const DEFAULT_STATE_NAMES: &str = "running";
+const DEFAULT_PRODUCTION_TAG_KEY: &str = "Environment";
+const DEFAULT_PRODUCTION_TAG_VALUE: &str = "production";
+
+fn get_var<'a>(map: &'a HashMap<String, String>, key: &'a str, default: &'a str) -> &'a str {
+    match map.get(key) {
+        Some(v) => v.as_str(),
+        None => default
     }
 }
 
@@ -124,50 +105,17 @@ mod test_function {
 
 #[cfg(test)]
 mod test_parameter_builder {
-    use std::collections::HashMap;
     use super::*;
 
     #[test]
-    fn create_ok() {
-        let param = ParameterBuilder::new()
-                                .account_id("a1".to_string())
-                                .role_arn("r1")
-                                .state_name("s1".to_string())
-                                .production_tag_key("k1".to_string())
-                                .production_tag_value("v1".to_string())
-                                .create()
-                                ;
-        assert!(param.account_id == "a1");
-        assert!(param.role_arn == "r1".to_string());
-        assert!(param.state_name == "s1");
-        assert!(param.production_tag_key == "k1");
-        assert!(param.production_tag_value == "v1");
-    }
-
-    #[test]
-    fn create_no_params() {
-        let param = ParameterBuilder::new()
-                                // .state_name("s1".to_string())
-                                // .production_tag_key("k1".to_string())
-                                // .production_tag_value("v1".to_string())
-                                .create()
-                                ;
-        assert!(param.account_id == String::default());
-        assert!(param.role_arn == String::default());
-        assert!(param.state_name == String::default());
-        assert!(param.production_tag_key == String::default());
-        assert!(param.production_tag_value == String::default());
-    }
-
-    #[test]
-    fn from_env_ok() {
-        let mut _env = HashMap::new();
-        _env.insert(crate::ACCOUNT_ID.to_string(), "a".to_string());
-        _env.insert(crate::ROLE_ARN.to_string(), "r".to_string());
-        _env.insert(crate::STATE_NAMES.to_string(), "s".to_string());
-        _env.insert(crate::EXCLUDE_TAG_NAME.to_string(), "k".to_string());
-        _env.insert(crate::EXCLUDE_TAG_VALUE.to_string(), "v".to_string());
-        let param = ParameterBuilder::from_env(_env);
+    fn from_ok() {
+        let mut map = HashMap::new();
+        map.insert(crate::ACCOUNT_ID.to_string(), "a".to_string());
+        map.insert(crate::ROLE_ARN.to_string(), "r".to_string());
+        map.insert(crate::STATE_NAMES.to_string(), "s".to_string());
+        map.insert(crate::EXCLUDE_TAG_NAME.to_string(), "k".to_string());
+        map.insert(crate::EXCLUDE_TAG_VALUE.to_string(), "v".to_string());
+        let param = Parameter::from(map);
         assert!(param.account_id == "a".to_string());
         assert!(param.role_arn == "r".to_string());
         assert!(param.state_name == "s".to_string());
@@ -176,15 +124,15 @@ mod test_parameter_builder {
     }
 
     #[test]
-    fn from_env_no_role_arn() {
-        let mut _env = HashMap::new();
-        _env.insert(crate::ACCOUNT_ID.to_string(), "a".to_string());
+    fn from_no_role_arn() {
+        let mut map = HashMap::new();
+        map.insert(crate::ACCOUNT_ID.to_string(), "a".to_string());
         // _env.push((ROLE_ARN_KEY.to_string(), "r".to_string()));
-        _env.insert(crate::STATE_NAMES.to_string(), "s".to_string());
-        _env.insert(crate::EXCLUDE_TAG_NAME.to_string(), "k".to_string());
-        _env.insert(crate::EXCLUDE_TAG_VALUE.to_string(), "v".to_string());
+        map.insert(crate::STATE_NAMES.to_string(), "s".to_string());
+        map.insert(crate::EXCLUDE_TAG_NAME.to_string(), "k".to_string());
+        map.insert(crate::EXCLUDE_TAG_VALUE.to_string(), "v".to_string());
 
-        let param = ParameterBuilder::from_env(_env);
+        let param = Parameter::from(map);
         assert!(param.account_id == "a".to_string());
         assert!(param.role_arn == String::default());
         assert!(param.state_name == "s".to_string());
@@ -193,12 +141,24 @@ mod test_parameter_builder {
     }
 
     #[test]
-    fn from_env_ok_default() {
-        let mut _env = HashMap::new();
-        _env.insert(crate::ROLE_ARN.to_string(), "r1".to_string());
-        let param = ParameterBuilder::from_env(_env);
+    fn from_ok_default() {
+        let mut map = HashMap::new();
+        map.insert(crate::ROLE_ARN.to_string(), "r1".to_string());
+        let param = Parameter::from(map);
         assert!(param.account_id == String::default());
         assert!(param.role_arn == "r1".to_string());
+        assert!(param.state_name == DEFAULT_STATE_NAMES);
+        assert!(param.production_tag_key == DEFAULT_PRODUCTION_TAG_KEY);
+        assert!(param.production_tag_value == DEFAULT_PRODUCTION_TAG_VALUE);
+    }
+
+    #[test]
+    fn from_ok_empty_param() {
+        let mut _env = HashMap::new();
+        // _env.insert(crate::ROLE_ARN.to_string(), "r1".to_string());
+        let param = Parameter::from(_env);
+        assert!(param.account_id == String::default());
+        assert!(param.role_arn == String::default());
         assert!(param.state_name == DEFAULT_STATE_NAMES);
         assert!(param.production_tag_key == DEFAULT_PRODUCTION_TAG_KEY);
         assert!(param.production_tag_value == DEFAULT_PRODUCTION_TAG_VALUE);

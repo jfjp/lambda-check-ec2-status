@@ -42,10 +42,10 @@ fn convert_date_time(launch_time: Option<DateTime>) -> String {
 
 #[tokio::main]
 async fn main() -> Result<(), Error> {
-    // let role_arn = std::env::var(ROLE_ARN_KEY).unwrap();
+    // let role_arn = std::env::var(ROLE_ARN).unwrap();
     // let state_names = std::env::var(STATE_NAMES).unwrap_or("running".to_string());
-    // let tag_name = std::env::var(PRODUCTION_TAG_KEY).unwrap();
-    // let tag_value = std::env::var(PRODUCTION_TAG_VALUE).unwrap();
+    // let tag_name = std::env::var(EXCLUDE_TAG_NAME).unwrap();
+    // let tag_value = std::env::var(EXCLUDE_TAG_VALUE).unwrap();
     // let input = parameter::input::Input {
     //     account_id: "123".to_string(),
     //     room_id: "room_test".to_string(),
@@ -72,7 +72,7 @@ async fn sns_handler(event: SnsEvent, _: Context) -> Result<Value, Error> {
 
 async fn handler(input: parameter::input::Input) -> Result<Value, Error> {
     let map: HashMap<String, String> = input.into();
-    let param  = parameter::ParameterBuilder::from_env(map);
+    let param  = parameter::Parameter::from(map);
     let role_arn = &param.role_arn;
     let credentials_provider = assume_role(&role_arn).await;
     let region_provider = RegionProviderChain::default_provider().or_else("us-east-1");
