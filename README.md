@@ -13,7 +13,7 @@
 - 対象外となるインスタンスタグNameとValue 
   - default: Environment=production
   - 大文字小文字は無視
-
+- 送信先chatwork room id
 ```
 {
     "account_id": "account id",
@@ -21,6 +21,7 @@
     "state_names": "state names",
     "production_tag_key": "tag key to exclude",
     "production_tag_value": "tag value to exclude",
+    "room_id": "chatwork room id",
 }
 ```
 
