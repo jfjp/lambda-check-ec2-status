@@ -109,7 +109,6 @@ async fn handler(input: parameter::input::Input) -> Result<Value, Error> {
         println!("Account: {}", account);
         println!("Instance ID: {}", &instance.instance_id.unwrap());
         // println!("State:       {:?}", instance.state.unwrap().name.unwrap());
-        println!("LaunchTime: {}", convert_date_time(instance.launch_time));
         let tags = instance.tags.unwrap_or_default();
         let name_tag = find_name_tag(tags);
         let name = match name_tag {
@@ -125,7 +124,8 @@ async fn handler(input: parameter::input::Input) -> Result<Value, Error> {
             .name(name)
             .build()
             ;
-        println!("instance_info={:?}", instance_info);
+            println!("LaunchTime: {}", message::format(instance_info.local_launch_datetime()));
+            println!("instance_info={:?}", instance_info);
         
         message.add_instance_info(instance_info);
         // for tag in tags {
@@ -134,6 +134,7 @@ async fn handler(input: parameter::input::Input) -> Result<Value, Error> {
         println!();
     }
     println!("message={:?}", message);
+    println!("body={}", message.into_notify_message());
     println!("---- end ----");
     Ok(serde_json::json!({"code": 200, "body": "ok"}))
 }
