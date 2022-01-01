@@ -65,11 +65,11 @@ impl ParameterBuilder {
     }
 
     pub fn from_env(_env: std::collections::HashMap<String, String>)  -> Parameter  {
-        let account_id = get_var(&_env, &crate::ACCOUNT_ID_KEY, "");
-        let role_arn = get_var(&_env, &crate::ROLE_ARN_KEY, "");
+        let account_id = get_var(&_env, &crate::ACCOUNT_ID, "");
+        let role_arn = get_var(&_env, &crate::ROLE_ARN, "");
         let state_names = get_var(&_env, &crate::STATE_NAMES, &DEFAULT_STATE_NAMES);
-        let production_tag_key = get_var(&_env, &crate::PRODUCTION_TAG_KEY, &DEFAULT_PRODUCTION_TAG_KEY);
-        let production_tag_value = get_var(&_env, &crate::PRODUCTION_TAG_VALUE, &DEFAULT_PRODUCTION_TAG_VALUE);
+        let production_tag_key = get_var(&_env, &crate::EXCLUDE_TAG_NAME, &DEFAULT_PRODUCTION_TAG_KEY);
+        let production_tag_value = get_var(&_env, &crate::EXCLUDE_TAG_VALUE, &DEFAULT_PRODUCTION_TAG_VALUE);
         let room_id = get_var(&_env, &crate::ROOM_ID_KEY, "");
         let param = ParameterBuilder::new()
                     .account_id(account_id)
@@ -162,11 +162,11 @@ mod test_parameter_builder {
     #[test]
     fn from_env_ok() {
         let mut _env = HashMap::new();
-        _env.insert(crate::ACCOUNT_ID_KEY.to_string(), "a".to_string());
-        _env.insert(crate::ROLE_ARN_KEY.to_string(), "r".to_string());
+        _env.insert(crate::ACCOUNT_ID.to_string(), "a".to_string());
+        _env.insert(crate::ROLE_ARN.to_string(), "r".to_string());
         _env.insert(crate::STATE_NAMES.to_string(), "s".to_string());
-        _env.insert(crate::PRODUCTION_TAG_KEY.to_string(), "k".to_string());
-        _env.insert(crate::PRODUCTION_TAG_VALUE.to_string(), "v".to_string());
+        _env.insert(crate::EXCLUDE_TAG_NAME.to_string(), "k".to_string());
+        _env.insert(crate::EXCLUDE_TAG_VALUE.to_string(), "v".to_string());
         let param = ParameterBuilder::from_env(_env);
         assert!(param.account_id == "a".to_string());
         assert!(param.role_arn == "r".to_string());
@@ -178,11 +178,11 @@ mod test_parameter_builder {
     #[test]
     fn from_env_no_role_arn() {
         let mut _env = HashMap::new();
-        _env.insert(crate::ACCOUNT_ID_KEY.to_string(), "a".to_string());
+        _env.insert(crate::ACCOUNT_ID.to_string(), "a".to_string());
         // _env.push((ROLE_ARN_KEY.to_string(), "r".to_string()));
         _env.insert(crate::STATE_NAMES.to_string(), "s".to_string());
-        _env.insert(crate::PRODUCTION_TAG_KEY.to_string(), "k".to_string());
-        _env.insert(crate::PRODUCTION_TAG_VALUE.to_string(), "v".to_string());
+        _env.insert(crate::EXCLUDE_TAG_NAME.to_string(), "k".to_string());
+        _env.insert(crate::EXCLUDE_TAG_VALUE.to_string(), "v".to_string());
 
         let param = ParameterBuilder::from_env(_env);
         assert!(param.account_id == "a".to_string());
@@ -195,7 +195,7 @@ mod test_parameter_builder {
     #[test]
     fn from_env_ok_default() {
         let mut _env = HashMap::new();
-        _env.insert(crate::ROLE_ARN_KEY.to_string(), "r1".to_string());
+        _env.insert(crate::ROLE_ARN.to_string(), "r1".to_string());
         let param = ParameterBuilder::from_env(_env);
         assert!(param.account_id == String::default());
         assert!(param.role_arn == "r1".to_string());

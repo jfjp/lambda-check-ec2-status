@@ -19,11 +19,11 @@ use aws_lambda_events::event::sns::SnsEvent;
 mod parameter;
 mod message;
 
-pub const ACCOUNT_ID_KEY: &str = "ACCOUNT_ID";
-pub const ROLE_ARN_KEY: &str = "ROLE_ARN";
+pub const ACCOUNT_ID: &str = "ACCOUNT_ID";
+pub const ROLE_ARN: &str = "ROLE_ARN";
 pub const STATE_NAMES: &str =  "STATE_NAMES";
-pub const PRODUCTION_TAG_KEY: &str = "PRODUCTION_TAG_KEY";
-pub const PRODUCTION_TAG_VALUE: &str = "PRODUCTION_TAG_VALUE";
+pub const EXCLUDE_TAG_NAME: &str = "EXCLUDE_TAG_NAME";
+pub const EXCLUDE_TAG_VALUE: &str = "EXCLUDE_TAG_VALUE";
 pub const ROOM_ID_KEY: &str = "ROOM_ID";
 
 async fn assume_role(role_arn: &str) -> AssumeRoleProvider {
