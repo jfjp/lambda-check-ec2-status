@@ -11,7 +11,6 @@ pub struct Message {
 #[derive(Debug)]
 pub struct InstanceInfo {
     name: Option<String>,
-    state: Option<String>,
     launch_time: Option<DateTime>,
     user: Option<String>,
 }
@@ -47,16 +46,15 @@ impl Message {
     }
     
     pub fn into_notify_message(&self) -> String {
-        let mut msg = String::from(r#"稼働中のテストサーバーがあります。確認の上、不要な場合は削除をお願いします。
-        サーバー名             ユーザー名  起動日時
-"#);
+        let mut msg = String::from("稼働中のテストサーバーがあります。確認の上、不要な場合は削除をお願いします。\n");
         if self.account_id.is_some() {
-            msg += format!("アカウトID: {}\n", self.account_id.as_ref().unwrap()).as_str();
+            msg += format!("\tアカウトID: {}\n", self.account_id.as_ref().unwrap()).as_str();
         }
+        msg += "\tサーバー名\tユーザー名\t起動日時\n";
         for instance in &self.instances {
             let dt = instance.local_launch_datetime();
             let launch_datetime = format(dt);
-            msg += format!("    {instance_name}             {user_name}  {launch_datetime}\n",
+            msg += format!("\t{instance_name}\t{user_name}\t{launch_datetime}\n",
                     instance_name = instance.name.as_ref().unwrap_or(&"no name".to_string()),
                     user_name = instance.user.as_ref().unwrap_or(&"no user name".to_string()),
                     launch_datetime = launch_datetime
@@ -93,7 +91,6 @@ pub fn format(date_time: Option<chrono::DateTime<FixedOffset>>) -> String {
 #[derive(Default, Debug, Clone)]
 pub struct InstanceInfoBuilder {
     name: Option<String>,
-    state: Option<String>,
     launch_time: Option<DateTime>,
     user: Option<String>,
 }
@@ -105,11 +102,6 @@ impl InstanceInfoBuilder {
 
     pub fn name(&mut self, name: impl Into<String>) {
         self.name = Some(name.into());
-    }
-
-    pub fn state(mut self, state: impl Into<String>) -> Self {
-        self.state = Some(state.into());
-        self
     }
 
     pub fn launch_time(mut self, launch_time: DateTime) -> Self {
@@ -124,7 +116,6 @@ impl InstanceInfoBuilder {
     pub fn build(&self) -> InstanceInfo {
         InstanceInfo {
             name: self.name.clone(),
-            state: self.state.clone(),
             launch_time: self.launch_time.clone(),
             user: self.user.clone()
         }

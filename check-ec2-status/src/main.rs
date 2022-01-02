@@ -9,11 +9,9 @@ use aws_types::region::Region;
 use tokio;
 use aws_sdk_ec2;
 use aws_sdk_sts;
-use aws_smithy_types::date_time::DateTime;
-use chrono::{NaiveDateTime, FixedOffset, TimeZone};
 
 use serde_json::Value;
-use lambda_runtime::{handler_fn, Context, Error};
+use lambda_runtime::{Context, Error};
 use aws_lambda_events::event::sns::SnsEvent;
 
 use auth_cognito;
@@ -37,14 +35,6 @@ async fn assume_role(role_arn: &str) -> AssumeRoleProvider { // AssumeRoleProvid
     credentials_provider
 }
 
-fn convert_date_time(launch_time: Option<DateTime>) -> String {
-    match launch_time {
-        Some(dt) => get_datetime_str(dt, 9),
-        None => "none".to_string()
-    }
-}
-
-
 #[tokio::main]
 async fn main() -> Result<(), Error> {
     let role_arn = std::env::var(ROLE_ARN).unwrap();
@@ -53,6 +43,7 @@ async fn main() -> Result<(), Error> {
     let tag_value = std::env::var(EXCLUDE_TAG_VALUE).unwrap();
     let auth_param_name = std::env::var(AUTH_PARAM_NAME).unwrap();
     let api_url = std::env::var(POST_MESSAGE_API_URL).unwrap();
+    #[allow(unused_variables)]
     let room_id = std::env::var(ROOM_ID_KEY).unwrap();
     let room_id = "39768401".to_string();
     let input = parameter::input::Input {
@@ -71,7 +62,7 @@ async fn main() -> Result<(), Error> {
         Err(err) => Err(err),
     }
 
-    // let func = handler_fn(sns_handler);
+    // let func = lambda_runtime::handler_fn(sns_handler);
     // lambda_runtime::run(func).await?;
     // Ok(())
 }
@@ -82,7 +73,6 @@ async fn sns_handler(event: SnsEvent, _: Context) -> Result<Value, Error> {
     let message = sns.message.as_deref().unwrap();
     println!("message={}", message.to_string().replace("\n", ""));
     let mut input: parameter::input::Input = serde_json::from_str(message).unwrap();
-    // let auth_param_name = 
     input.auth_param_name(std::env::var(AUTH_PARAM_NAME).unwrap());
     input.api_url = std::env::var(POST_MESSAGE_API_URL).unwrap();
     let default_room_id = std::env::var(ROOM_ID_KEY).unwrap();
@@ -112,17 +102,19 @@ async fn handler(input: &parameter::input::Input) -> Result<message::Message, Er
         .await;
 
     let account = get_account(&shared_config).await;
+    #[cfg(debug_assertions)]
+    println!("Account: {}", &account);
 
     let mut handles = vec![];
     let regions = get_regions(&shared_config).await;
     for region in regions {
-        let temp_region = region.clone();
-        let region_name = temp_region.region_name;
+        let _temp_region = region.clone();
+        // let region_name = temp_region.region_name;
         let ec2_client = create_ec2_client(&shared_config, region);
         let temp_param = param.clone();
         handles.push(tokio::spawn(async {
             #[cfg(debug_assertions)]
-            println!("region={}", region_name.unwrap());
+            println!("region={}", _temp_region.region_name.unwrap());
             let r = get_target_instances(ec2_client, temp_param).await;
             r
         }));
@@ -132,15 +124,18 @@ async fn handler(input: &parameter::input::Input) -> Result<message::Message, Er
     for result in results {
         result.unwrap().into_iter().for_each(|r| instances.push(r));
     }
-    let mut message = message::Message::new()
+    let message = message::Message::new();
+    if instances.is_empty() {
+        return Ok(message);
+    }
+    let mut message = message
                             .room_id(param.room_id)
                             .account_id(Some(&account));
     for instance in instances {
-        println!("Account: {}", account);
+        #[cfg(debug_assertions)]
         println!("Instance ID: {}", &instance.instance_id.unwrap());
         // println!("State:       {:?}", instance.state.unwrap().name.unwrap());
         let mut instance_info_builder = message::InstanceInfoBuilder::default()
-            .state(instance.state.unwrap().name.unwrap().as_str())
             .launch_time(instance.launch_time.unwrap())
             ;
         let tags = instance.tags.unwrap_or_default();
@@ -153,15 +148,16 @@ async fn handler(input: &parameter::input::Input) -> Result<message::Message, Er
                     instance_info_builder.name(tag.value.unwrap());
                 }});
         let instance_info = instance_info_builder.build();
+        #[cfg(debug_assertions)]
         println!("LaunchTime: {}", message::format(instance_info.local_launch_datetime()));
+        #[cfg(debug_assertions)]
         println!("instance_info={:?}", instance_info);
         
         message.add_instance_info(instance_info);
-        // for tag in tags {
-        //     println!("tag {}={}", tag.key().unwrap_or_default(), tag.value().unwrap_or_default());
-        // }
+        #[cfg(debug_assertions)]
         println!();
     }
+    #[cfg(debug_assertions)]
     println!("message={:?}", message);
     println!("---- end ----");
     Ok(message)
@@ -185,13 +181,6 @@ async fn get_account(shared_config: &aws_config::Config) -> String {
     resp.account.unwrap()
 }
 
-fn get_datetime_str(date_time: aws_smithy_types::date_time::DateTime, offset_hour: i32) -> String {
-    let epoch_seconds = date_time.secs();
-    let dt = NaiveDateTime::from_timestamp(epoch_seconds, 0);
-    let dt = FixedOffset::east(offset_hour * 60 * 60).from_utc_datetime(&dt);
-    dt.format("%a %b %d %H:%M:%S %z %Y").to_string()
-}
-
 async fn get_regions(shared_config: &aws_config::Config) -> Vec<aws_sdk_ec2::model::Region> {
     let ec2 = aws_sdk_ec2::Client::new(&shared_config);
     let regions_resp = ec2.describe_regions().all_regions(false).send().await.unwrap();
@@ -202,18 +191,6 @@ fn to_aws_region(ec2_region: aws_sdk_ec2::model::Region) -> aws_types::region::R
     let region_name = ec2_region.region_name.unwrap_or_default();
     let region_name = region_name.clone();
     Region::new(region_name)
-}
-
-fn filter_tags(tags: Vec<aws_sdk_ec2::model::Tag>) -> Option<Vec<aws_sdk_ec2::model::Tag>> {
-    let result: Vec<aws_sdk_ec2::model::Tag> = tags.into_iter()
-        .filter(|tag| tag.key.is_some())
-        .filter(|tag| tag.key.as_ref().unwrap().eq_ignore_ascii_case("user")
-                            || tag.key.as_ref().unwrap().eq_ignore_ascii_case("name"))
-        .collect();
-    if result.is_empty() {
-        return None;
-    }
-    return Some(result)
 }
 
 fn create_ec2_client(shared_config: &aws_config::Config, ec2_region: aws_sdk_ec2::model::Region) -> aws_sdk_ec2::Client {

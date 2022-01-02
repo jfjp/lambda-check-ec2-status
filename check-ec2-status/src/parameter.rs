@@ -127,6 +127,7 @@ mod test_parameter_builder {
 
     #[test]
     #[should_panic]
+    #[allow(unused_must_use)]
     fn from_no_role_arn() {
         let mut map = HashMap::new();
         map.insert(crate::STATE_NAMES.to_string(), "s".to_string());

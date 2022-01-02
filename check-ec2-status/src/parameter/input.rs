@@ -67,7 +67,6 @@ mod test_into {
             room_id: Some("room1".to_string()),
         };
         let map: HashMap<String, String> = HashMap::<String, String>::from(&input);
-        println!("map.len={}", map.len());
         assert!(map.len() == 7);
         let no_value = String::from("no value");
         assert!(map.get(crate::ROLE_ARN).unwrap_or(&no_value) == "r1");
