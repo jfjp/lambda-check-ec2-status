@@ -1,0 +1,16 @@
+[package]
+name = "auth_cognito"
+version = "0.1.0"
+edition = "2021"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[dependencies]
+aws-types = "0.3.0"
+aws-config = "0.3.0"
+aws-sdk-ssm = "0.3.0"
+tokio = { version = "1.15.0", features = ["full"] }
+lambda_runtime = "0.4.1"
+serde_json = "1.0.73"
+serde = "1.0.132"
+reqwest = { version = "^0.11", default-features = false, features = ["rustls-tls"] }

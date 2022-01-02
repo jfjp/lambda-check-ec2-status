@@ -16,6 +16,9 @@ use serde_json::Value;
 use lambda_runtime::{handler_fn, Context, Error};
 use aws_lambda_events::event::sns::SnsEvent;
 
+use auth_cognito;
+use request_apigateway;
+
 mod parameter;
 mod message;
 
@@ -23,6 +26,8 @@ pub const ROLE_ARN: &str = "ROLE_ARN";
 pub const STATE_NAMES: &str =  "STATE_NAMES";
 pub const EXCLUDE_TAG_NAME: &str = "EXCLUDE_TAG_NAME";
 pub const EXCLUDE_TAG_VALUE: &str = "EXCLUDE_TAG_VALUE";
+pub const AUTH_PARAM_NAME: &str = "AUTH_PARAM_NAME";
+pub const POST_MESSAGE_API_URL: &str = "POST_MESSAGE_API_URL";
 pub const ROOM_ID_KEY: &str = "ROOM_ID";
 
 async fn assume_role(role_arn: &str) -> AssumeRoleProvider { // AssumeRoleProvider {
@@ -42,22 +47,33 @@ fn convert_date_time(launch_time: Option<DateTime>) -> String {
 
 #[tokio::main]
 async fn main() -> Result<(), Error> {
-    // let role_arn = std::env::var(ROLE_ARN).unwrap();
-    // let state_names = std::env::var(STATE_NAMES).unwrap_or("running".to_string());
-    // let tag_name = std::env::var(EXCLUDE_TAG_NAME).unwrap();
-    // let tag_value = std::env::var(EXCLUDE_TAG_VALUE).unwrap();
-    // let input = parameter::input::Input {
-    //     room_id: "room_test".to_string(),
-    //     role_arn: role_arn.clone(),
-    //     state_names: state_names.clone(),
-    //     target_tag_name: tag_name.clone(),
-    //     target_tag_value: tag_value.clone()
-    // };
-    // handler(input).await?;
+    let role_arn = std::env::var(ROLE_ARN).unwrap();
+    let state_names = std::env::var(STATE_NAMES).unwrap_or("running".to_string());
+    let tag_name = std::env::var(EXCLUDE_TAG_NAME).unwrap();
+    let tag_value = std::env::var(EXCLUDE_TAG_VALUE).unwrap();
+    let auth_param_name = std::env::var(AUTH_PARAM_NAME).unwrap();
+    let api_url = std::env::var(POST_MESSAGE_API_URL).unwrap();
+    let room_id = std::env::var(ROOM_ID_KEY).unwrap();
+    let room_id = "39768401".to_string();
+    let input = parameter::input::Input {
+        room_id: Some(room_id),
+        role_arn: role_arn.clone(),
+        state_names: state_names.clone(),
+        target_tag_name: tag_name.clone(),
+        target_tag_value: tag_value.clone(),
+        auth_param_name: auth_param_name.clone(),
+        api_url: api_url.clone(),
+    };
+    let message = handler(&input).await?;
+    println!("body={}", message.into_notify_message());
+    match send_message(message, input).await {
+        Ok(_) => Ok(()),
+        Err(err) => Err(err),
+    }
 
-    let func = handler_fn(sns_handler);
-    lambda_runtime::run(func).await?;
-    Ok(())
+    // let func = handler_fn(sns_handler);
+    // lambda_runtime::run(func).await?;
+    // Ok(())
 }
 
 async fn sns_handler(event: SnsEvent, _: Context) -> Result<Value, Error> {
@@ -65,30 +81,35 @@ async fn sns_handler(event: SnsEvent, _: Context) -> Result<Value, Error> {
     let sns = &record.sns;
     let message = sns.message.as_deref().unwrap();
     println!("message={}", message.to_string().replace("\n", ""));
-    let input: parameter::input::Input = serde_json::from_str(message).unwrap();
-    handler(input).await
+    let mut input: parameter::input::Input = serde_json::from_str(message).unwrap();
+    // let auth_param_name = 
+    input.auth_param_name(std::env::var(AUTH_PARAM_NAME).unwrap());
+    input.api_url = std::env::var(POST_MESSAGE_API_URL).unwrap();
+    let default_room_id = std::env::var(ROOM_ID_KEY).unwrap();
+    if input.room_id.is_none() {
+        input.room_id = Some(default_room_id);
+    }
+    let input: parameter::input::Input = input;
+    let message = handler(&input).await.unwrap();
+    println!("body={}", message.into_notify_message());
+    match send_message(message, input).await {
+        Ok(_) => Ok(serde_json::json!({"code": 200, "body": "ok"})),
+        Err(err) => Err(err),
+    }
 }
 
-async fn handler(input: parameter::input::Input) -> Result<Value, Error> {
-    let map: HashMap<String, String> = input.into();
+async fn handler(input: &parameter::input::Input) -> Result<message::Message, Error> {
+    let map: HashMap<String, String> = HashMap::<String, String>::from(input);
     let param  = parameter::Parameter::from(map);
     let role_arn = &param.role_arn;
+    let credentials_provider = assume_role(&role_arn).await;
     let region_provider = RegionProviderChain::default_provider().or_else("us-east-1");
-    let mut config_loader = aws_config::from_env()
+    let shared_config = aws_config::from_env()
         // just to get regions from ec2 service
-        .region(region_provider);
-    if param.role_arn.is_some() {
-        let role_arn = role_arn.as_ref().unwrap();
-        let credentials_provider = assume_role(&role_arn).await;
-        config_loader = config_loader.credentials_provider(credentials_provider)
-    }
-    let shared_config = config_loader.load().await;
-    // let shared_config = aws_config::from_env()
-    //     // just to get regions from ec2 service
-    //     .region(region_provider)
-    //     .credentials_provider(credentials_provider)
-    //     .load()
-    //     .await;
+        .region(region_provider)
+        .credentials_provider(credentials_provider)
+        .load()
+        .await;
 
     let account = get_account(&shared_config).await;
 
@@ -143,9 +164,20 @@ async fn handler(input: parameter::input::Input) -> Result<Value, Error> {
         println!();
     }
     println!("message={:?}", message);
-    println!("body={}", message.into_notify_message());
     println!("---- end ----");
-    Ok(serde_json::json!({"code": 200, "body": "ok"}))
+    Ok(message)
+}
+
+async fn send_message(message: message::Message, input: parameter::input::Input) -> Result<Value, Error> {
+    let msg_body = message.into_notify_message();
+    let id_token = auth_cognito::id_token_with_regoin(input.auth_param_name, "ap-northeast-1".to_string()).await?;
+    let payload = request_apigateway::Payload::new(input.room_id.unwrap(), msg_body);
+
+    match request_apigateway::request(input.api_url, payload, id_token).await {
+        Ok(v) => Ok(v),
+        Err(e) => { println!("error={}", e); Err(e) }
+    }
+
 }
 
 async fn get_account(shared_config: &aws_config::Config) -> String {

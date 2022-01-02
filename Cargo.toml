@@ -1,0 +1,6 @@
+[workspace]
+members = [
+  "check-ec2-status",
+  "lib/auth_cognito",
+  "lib/request_apigateway"
+]
