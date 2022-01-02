@@ -139,23 +139,22 @@ async fn handler(input: &parameter::input::Input) -> Result<message::Message, Er
         println!("Account: {}", account);
         println!("Instance ID: {}", &instance.instance_id.unwrap());
         // println!("State:       {:?}", instance.state.unwrap().name.unwrap());
-        let tags = instance.tags.unwrap_or_default();
-        let name_tag = find_name_tag(tags);
-        let name = match name_tag {
-            None => String::from(""),
-            Some(_) => {
-                name_tag.unwrap().value.unwrap()
-            }
-        };
-        // println!("user={}", name);
-        let instance_info = message::InstanceInfoBuilder::default()
+        let mut instance_info_builder = message::InstanceInfoBuilder::default()
             .state(instance.state.unwrap().name.unwrap().as_str())
             .launch_time(instance.launch_time.unwrap())
-            .name(name)
-            .build()
             ;
-            println!("LaunchTime: {}", message::format(instance_info.local_launch_datetime()));
-            println!("instance_info={:?}", instance_info);
+        let tags = instance.tags.unwrap_or_default();
+        tags.into_iter()
+            .filter(|tag| tag.key.is_some())
+            .for_each(|tag| {
+                if tag.key.as_ref().unwrap().eq_ignore_ascii_case("user") {
+                    instance_info_builder.user(tag.value.unwrap());
+                } else if tag.key.as_ref().unwrap().eq_ignore_ascii_case("name") {
+                    instance_info_builder.name(tag.value.unwrap());
+                }});
+        let instance_info = instance_info_builder.build();
+        println!("LaunchTime: {}", message::format(instance_info.local_launch_datetime()));
+        println!("instance_info={:?}", instance_info);
         
         message.add_instance_info(instance_info);
         // for tag in tags {
@@ -205,7 +204,7 @@ fn to_aws_region(ec2_region: aws_sdk_ec2::model::Region) -> aws_types::region::R
     Region::new(region_name)
 }
 
-fn find_name_tag(tags: Vec<aws_sdk_ec2::model::Tag>) -> Option<aws_sdk_ec2::model::Tag> {
+fn filter_tags(tags: Vec<aws_sdk_ec2::model::Tag>) -> Option<Vec<aws_sdk_ec2::model::Tag>> {
     let result: Vec<aws_sdk_ec2::model::Tag> = tags.into_iter()
         .filter(|tag| tag.key.is_some())
         .filter(|tag| tag.key.as_ref().unwrap().eq_ignore_ascii_case("user")
@@ -214,10 +213,7 @@ fn find_name_tag(tags: Vec<aws_sdk_ec2::model::Tag>) -> Option<aws_sdk_ec2::mode
     if result.is_empty() {
         return None;
     }
-    if result.len() != 1 {
-        panic!("too many name tag: tag count={}", result.len());
-    }
-    return Some(result[0].clone())
+    return Some(result)
 }
 
 fn create_ec2_client(shared_config: &aws_config::Config, ec2_region: aws_sdk_ec2::model::Region) -> aws_sdk_ec2::Client {

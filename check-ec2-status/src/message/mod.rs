@@ -103,9 +103,8 @@ impl InstanceInfoBuilder {
     //     InstanceInfoBuilder {}
     // }
 
-    pub fn name(mut self, name: impl Into<String>) -> Self {
+    pub fn name(&mut self, name: impl Into<String>) {
         self.name = Some(name.into());
-        self
     }
 
     pub fn state(mut self, state: impl Into<String>) -> Self {
@@ -118,9 +117,8 @@ impl InstanceInfoBuilder {
         self
     }
 
-    pub fn user(mut self, user: impl Into<String>) -> Self {
+    pub fn user(&mut self, user: impl Into<String>) {
         self.user = Some(user.into());
-        self
     }
 
     pub fn build(&self) -> InstanceInfo {
