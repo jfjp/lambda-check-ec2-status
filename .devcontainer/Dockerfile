@@ -29,6 +29,11 @@ RUN groupadd --gid $GROUP_GID $GROUP_NAME \
     && echo "$USER_NAME ALL=(root) NOPASSWD:ALL" > /etc/sudoers.d/$USER_NAME \
     && chmod 440 /etc/sudoers.d/$USER_NAME
 
+RUN apt-get install -y musl-tools musl-dev
+RUN apt-get install -y build-essential
+RUN yes | apt-get install -y gcc-x86-64-linux-gnu
+ENV RUSTFLAGS='-C linker=x86_64-linux-gnu-gcc'
+
 USER $USER_NAME
 
 CMD [ "/bin/bash", "-l" ]
