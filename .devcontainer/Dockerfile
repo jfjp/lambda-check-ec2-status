@@ -1,4 +1,4 @@
-FROM rust:1.57.0-buster
+FROM --platform=x86_64 rust:1.57.0-buster
 
 ARG USER_NAME=vscode
 ARG USER_UID=1000
@@ -20,7 +20,7 @@ RUN pip3 install aws-sam-cli
 #     && rm -rf sam-installation aws-sam-cli.zip
 
 RUN rustup toolchain add 1.57.0 \
-    && rustup target add aarch64-unknown-linux-musl
+    && rustup target add x86_64-unknown-linux-musl
 
 RUN apt-get install -y sudo
 
