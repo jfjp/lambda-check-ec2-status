@@ -37,34 +37,34 @@ async fn assume_role(role_arn: &str) -> AssumeRoleProvider { // AssumeRoleProvid
 
 #[tokio::main]
 async fn main() -> Result<(), Error> {
-    let role_arn = std::env::var(ROLE_ARN).unwrap();
-    let state_names = std::env::var(STATE_NAMES).unwrap_or("running".to_string());
-    let tag_name = std::env::var(EXCLUDE_TAG_NAME).unwrap();
-    let tag_value = std::env::var(EXCLUDE_TAG_VALUE).unwrap();
-    let auth_param_name = std::env::var(AUTH_PARAM_NAME).unwrap();
-    let api_url = std::env::var(POST_MESSAGE_API_URL).unwrap();
-    #[allow(unused_variables)]
-    let room_id = std::env::var(ROOM_ID_KEY).unwrap();
-    let room_id = "39768401".to_string();
-    let input = parameter::input::Input {
-        room_id: Some(room_id),
-        role_arn: role_arn.clone(),
-        state_names: state_names.clone(),
-        target_tag_name: tag_name.clone(),
-        target_tag_value: tag_value.clone(),
-        auth_param_name: auth_param_name.clone(),
-        api_url: api_url.clone(),
-    };
-    let message = handler(&input).await?;
-    println!("body={}", message.into_notify_message());
-    match send_message(message, input).await {
-        Ok(_) => Ok(()),
-        Err(err) => Err(err),
-    }
+    // let role_arn = std::env::var(ROLE_ARN).unwrap();
+    // let state_names = std::env::var(STATE_NAMES).unwrap_or("running".to_string());
+    // let tag_name = std::env::var(EXCLUDE_TAG_NAME).unwrap();
+    // let tag_value = std::env::var(EXCLUDE_TAG_VALUE).unwrap();
+    // let auth_param_name = std::env::var(AUTH_PARAM_NAME).unwrap();
+    // let api_url = std::env::var(POST_MESSAGE_API_URL).unwrap();
+    // #[allow(unused_variables)]
+    // let room_id = std::env::var(ROOM_ID_KEY).unwrap();
+    // let room_id = "39768401".to_string();
+    // let input = parameter::input::Input {
+        // room_id: Some(room_id),
+        // role_arn: role_arn.clone(),
+        // state_names: state_names.clone(),
+        // target_tag_name: tag_name.clone(),
+        // target_tag_value: tag_value.clone(),
+        // auth_param_name: auth_param_name.clone(),
+        // api_url: api_url.clone(),
+    // };
+    // let message = handler(&input).await?;
+    // println!("body={}", message.into_notify_message());
+    // match send_message(message, input).await {
+        // Ok(_) => Ok(()),
+        // Err(err) => Err(err),
+    // }
 
-    // let func = lambda_runtime::handler_fn(sns_handler);
-    // lambda_runtime::run(func).await?;
-    // Ok(())
+    let func = lambda_runtime::handler_fn(sns_handler);
+    lambda_runtime::run(func).await?;
+    Ok(())
 }
 
 async fn sns_handler(event: SnsEvent, _: Context) -> Result<Value, Error> {
