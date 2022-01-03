@@ -1,0 +1,140 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  SAM Template for Lambda Function which Check EC2 state and notify hem To Chatwork
+
+# More info about Globals: https://github.com/awslabs/serverless-application-model/blob/master/docs/globals.rst
+Globals:
+  Function:
+    Timeout: 6
+
+Parameters:
+  APIURL:
+    Type: String
+    Default: https://839pq8ivm4.execute-api.ap-northeast-1.amazonaws.com/notifications/simple/chatwork/messages
+    Description: Notification API URL.
+  DefaultRoomId:
+    Type: String
+    Default: "39768401" # for test
+    Description: Chatwork room ID
+  TestDefaultRoomId:
+    Type: String
+    Default: "39768401" # for test
+    Description: Chatwork room ID for test
+  AuthParameterName:
+    Type: String
+    Default: /prod/service/notification/auth_params
+    Description: SSM Parameter name of Notification API Authentication information.
+
+Resources:
+  # CheckRunningEC2Function:
+  #   Type: AWS::Serverless::Function # More info about Function Resource: https://github.com/awslabs/serverless-application-model/blob/master/versions/2016-10-31.md#awsserverlessfunction
+  #   Properties:
+  #     PackageType: Zip
+  #     CodeUri: .
+  #     Runtime: provided
+  #     Handler: bootstrap.is.real.handler
+  #     Policies:
+  #     - Statement:
+  #       - Sid: SsmGetParameterPolicy
+  #         Effect: Allow
+  #         Action:
+  #           - ssm:GetParameter
+  #         Resource: 
+  #           Fn::Join:
+  #             - ''
+  #             - - 'arn:aws:ssm:*:'
+  #               - !Ref AWS::AccountId
+  #               - ':parameter/*'
+  #     - Statement:
+  #       - Sid: KmsDecryptPolicy
+  #         Effect: Allow
+  #         Action:
+  #           - kms:Decrypt
+  #         Resource: '*'
+  #     - Statement:
+  #       - Sid: AssumeRolePolicy
+  #         Effect: Allow
+  #         Action:
+  #           - ssm:AssumeRole
+  #         Resource: '*'
+  #     Environment:
+  #       Variables:
+  #         POST_MESSAGE_API_URL: !Ref APIURL
+  #         ROOM_ID: !Ref DefaultRoomId
+  #         AUTH_PARAM_NAME: !Ref AuthParameterName
+  #     Events:
+  #       EC2StatusCheckTopic:
+  #         Type: SNS
+  #         Properties:
+  #           Topic: arn:aws:sns:ap-northeast-1:621987084729:EC2_StatusCheck
+  #       CloudWatchAlarmStatusChangedTopic:
+  #         Type: SNS
+  #         Properties:
+  #           Topic: arn:aws:sns:ap-northeast-1:621987084729:CloudWatch_Alarm_StatusChanged
+  #     EventInvokeConfig:
+  #         DestinationConfig:
+  #           OnFailure:
+  #             Type: SNS
+  #             Destination: arn:aws:sns:ap-northeast-1:621987084729:NotifyCwAlarmFailed
+  #   Metadata:
+  #     BuildMethod: makefile
+  TestCheckRunningEC2Function:
+    Type: AWS::Serverless::Function # More info about Function Resource: https://github.com/awslabs/serverless-application-model/blob/master/versions/2016-10-31.md#awsserverlessfunction
+    Properties:
+      PackageType: Zip
+      CodeUri: .
+      Runtime: provided
+      Handler: bootstrap.is.real.handler
+      Policies:
+      - Statement:
+        - Sid: SsmGetParameterPolicy
+          Effect: Allow
+          Action:
+            - ssm:GetParameter
+          Resource: 
+            Fn::Join:
+              - ''
+              - - 'arn:aws:ssm:*:'
+                - !Ref AWS::AccountId
+                - ':parameter/*'
+      - Statement:
+        - Sid: KmsDecryptPolicy
+          Effect: Allow
+          Action:
+            - kms:Decrypt
+          Resource: '*'
+      - Statement:
+        - Sid: AssumeRolePolicy
+          Effect: Allow
+          Action:
+            - ssm:AssumeRole
+          Resource: '*'
+      Environment:
+        Variables:
+          POST_MESSAGE_API_URL: !Ref APIURL
+          ROOM_ID: !Ref TestDefaultRoomId
+          AUTH_PARAM_NAME: !Ref AuthParameterName
+      Events:
+        TestEC2StatusCheckTopic:
+          Type: SNS
+          Properties:
+            Topic: arn:aws:sns:ap-northeast-1:621987084729:Test_CloudWatch_Alarm_StatusChanged
+      # EventInvokeConfig:
+      #     DestinationConfig:
+      #       OnFailure:
+      #         Type: SNS
+      #         Destination: arn:aws:sns:ap-northeast-1:621987084729:Test_NotifyCwAlarmFailed
+    Metadata:
+      BuildMethod: makefile
+    
+Outputs:
+  # ServerlessRestApi is an implicit API created out of Events key under Serverless::Function
+  # Find out more about other implicit resources you can reference within SAM
+  # https://github.com/awslabs/serverless-application-model/blob/master/docs/internals/generated_resources.rst#api
+  # CheckRunningEC2Function:
+  #   Description: "Lambda Function ARN"
+  #   Value: !GetAtt CheckRunningEC2Function.Arn
+  TestCheckRunningEC2Function:
+    Description: "Lambda Function ARN"
+    Value: !GetAtt TestCheckRunningEC2Function.Arn
