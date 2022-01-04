@@ -116,10 +116,10 @@ Resources:
           ROOM_ID: !Ref TestDefaultRoomId
           AUTH_PARAM_NAME: !Ref AuthParameterName
       Events:
-        TestEC2StatusCheckTopic:
+        CheckRunningTestServerTopic:
           Type: SNS
           Properties:
-            Topic: arn:aws:sns:ap-northeast-1:621987084729:Test_CloudWatch_Alarm_StatusChanged
+            Topic: arn:aws:sns:ap-northeast-1:533879713175:CheckRunningTestServer
       # EventInvokeConfig:
       #     DestinationConfig:
       #       OnFailure:
@@ -138,3 +138,6 @@ Outputs:
   TestCheckRunningEC2Function:
     Description: "Lambda Function ARN"
     Value: !GetAtt TestCheckRunningEC2Function.Arn
+  TestCheckRunningEC2FunctionRole:
+    Description: " Implicit IAM Role created for Lambda Function"
+    Value: !GetAtt TestCheckRunningEC2FunctionRole.Arn

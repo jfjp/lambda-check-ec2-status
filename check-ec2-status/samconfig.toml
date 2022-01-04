@@ -1,0 +1,11 @@
+version = 0.1
+[default]
+[default.deploy]
+[default.deploy.parameters]
+stack_name = "check-ec2-status"
+s3_bucket = "aws-sam-cli-managed-default-samclisourcebucket-104szi5s6ktrn"
+s3_prefix = "check-ec2-status"
+region = "ap-northeast-1"
+capabilities = "CAPABILITY_IAM"
+parameter_overrides = "APIURL=\"https://839pq8ivm4.execute-api.ap-northeast-1.amazonaws.com/notifications/simple/chatwork/messages\" DefaultRoomId=\"39768401\" TestDefaultRoomId=\"39768401\" AuthParameterName=\"/prod/service/notification/auth_params\""
+image_repositories = []
