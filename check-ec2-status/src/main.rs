@@ -21,6 +21,7 @@ mod parameter;
 mod message;
 
 pub const ROLE_ARN: &str = "ROLE_ARN";
+pub const TARGET_REGIONS: &str =  "TARGET_REGIONS";
 pub const STATE_NAMES: &str =  "STATE_NAMES";
 pub const EXCLUDE_TAG_NAME: &str = "EXCLUDE_TAG_NAME";
 pub const EXCLUDE_TAG_VALUE: &str = "EXCLUDE_TAG_VALUE";
@@ -81,7 +82,6 @@ async fn sns_handler(event: SnsEvent, _: Context) -> Result<Value, Error> {
     }
     let input: parameter::input::Input = input;
     let message = handler(&input).await.unwrap();
-    println!("body={}", message.into_notify_message());
     match send_message(message, input).await {
         Ok(_) => Ok(serde_json::json!({"code": 200, "body": "ok"})),
         Err(err) => Err(err),
@@ -106,7 +106,16 @@ async fn handler(input: &parameter::input::Input) -> Result<message::Message, Er
     println!("Account: {}", &account);
 
     let mut handles = vec![];
-    let regions = get_regions(&shared_config).await;
+    let mut instances: Vec<aws_sdk_ec2::model::Instance> = vec![];
+    let regions = match param.target_regions.eq_ignore_ascii_case("all") {
+        true => {
+            get_regions(&shared_config).await
+        },
+        false => {
+            get_target_regions(&shared_config, &param.target_regions).await
+        }
+    };
+    // let regions = get_regions(&shared_config).await;
     for region in regions {
         let _temp_region = region.clone();
         // let region_name = temp_region.region_name;
@@ -119,7 +128,6 @@ async fn handler(input: &parameter::input::Input) -> Result<message::Message, Er
             r
         }));
     }
-    let mut instances: Vec<aws_sdk_ec2::model::Instance> = vec![];
     let results = futures::future::join_all(handles).await;
     for result in results {
         result.unwrap().into_iter().for_each(|r| instances.push(r));
@@ -164,7 +172,11 @@ async fn handler(input: &parameter::input::Input) -> Result<message::Message, Er
 }
 
 async fn send_message(message: message::Message, input: parameter::input::Input) -> Result<Value, Error> {
+    if message.has_instances() == false {
+        return Ok(serde_json::json!(true));
+    }
     let msg_body = message.into_notify_message();
+    println!("body={}", &msg_body);
     let id_token = auth_cognito::id_token_with_regoin(input.auth_param_name, "ap-northeast-1".to_string()).await?;
     let payload = request_apigateway::Payload::new(input.room_id.unwrap(), msg_body);
 
@@ -184,6 +196,13 @@ async fn get_account(shared_config: &aws_config::Config) -> String {
 async fn get_regions(shared_config: &aws_config::Config) -> Vec<aws_sdk_ec2::model::Region> {
     let ec2 = aws_sdk_ec2::Client::new(&shared_config);
     let regions_resp = ec2.describe_regions().all_regions(false).send().await.unwrap();
+    regions_resp.regions.unwrap_or_default()
+}
+
+async fn get_target_regions(shared_config: &aws_config::Config, region_names: impl Into<String>) -> Vec<aws_sdk_ec2::model::Region> {
+    let region_names = region_names.into().replace(",", " ");
+    let ec2 = aws_sdk_ec2::Client::new(&shared_config);
+    let regions_resp = ec2.describe_regions().region_names(region_names).send().await.unwrap();
     regions_resp.regions.unwrap_or_default()
 }
 

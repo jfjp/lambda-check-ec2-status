@@ -44,6 +44,10 @@ impl Message {
         self.instances.push(instance_info);
         self
     }
+
+    pub fn has_instances(&self) -> bool {
+        self.instances.is_empty() == false
+    }
     
     pub fn into_notify_message(&self) -> String {
         let mut msg = String::from("稼働中のテストサーバーがあります。確認の上、不要な場合は削除をお願いします。\n");
