@@ -7,8 +7,8 @@ pub struct Parameter {
     pub role_arn: String,
     pub target_regions: String,
     pub state_name: String,
-    pub production_tag_key: String,
-    pub production_tag_value: String,
+    pub target_tag_key: String,
+    pub target_tag_value: String,
     pub room_id: Option<String>
 }
 
@@ -25,12 +25,12 @@ impl Parameter {
         self.state_name = input.into();
         self
     }
-    pub fn production_tag_key(mut self, input: impl Into<String>) -> Self {
-        self.production_tag_key = input.into();
+    pub fn target_tag_key(mut self, input: impl Into<String>) -> Self {
+        self.target_tag_key = input.into();
         self
     }
-    pub fn production_tag_value(mut self, input: impl Into<String>) -> Self {
-        self.production_tag_value = input.into();
+    pub fn target_tag_value(mut self, input: impl Into<String>) -> Self {
+        self.target_tag_value = input.into();
         self
     }
     pub fn room_id(mut self, input: Option<impl Into<String>>) -> Self {
@@ -47,15 +47,15 @@ impl From<HashMap<String, String>> for Parameter {
         let role_arn = map.get(&crate::ROLE_ARN.to_string()).unwrap();
         let target_regions = get_var(&map, &crate::TARGET_REGIONS, Some(&DEFAULT_TARGET_REGIONS)).unwrap();
         let state_names = get_var(&map, &crate::STATE_NAMES, Some(&DEFAULT_STATE_NAMES)).unwrap();
-        let production_tag_key = get_var(&map, &crate::EXCLUDE_TAG_NAME, Some(&DEFAULT_PRODUCTION_TAG_KEY)).unwrap();
-        let production_tag_value = get_var(&map, &crate::EXCLUDE_TAG_VALUE, Some(&DEFAULT_PRODUCTION_TAG_VALUE)).unwrap();
+        let target_tag_key = get_var(&map, &crate::TARGET_TAG_NAME, Some(&DEFAULT_TARGET_TAG_KEY)).unwrap();
+        let target_tag_value = get_var(&map, &crate::TARGET_TAG_VALUE, Some(&DEFAULT_TARGET_TAG_VALUE)).unwrap();
         let room_id = get_var(&map, &crate::ROOM_ID_KEY, None);
         let param = Parameter::default()
                     .role_arn(role_arn)
                     .target_regions(target_regions)
                     .state_name(state_names)
-                    .production_tag_key(production_tag_key)
-                    .production_tag_value(production_tag_value)
+                    .target_tag_key(target_tag_key)
+                    .target_tag_value(target_tag_value)
                     .room_id(room_id);
         #[cfg(debug_assertions)]
         println!("param={:?}", param);
@@ -66,8 +66,8 @@ impl From<HashMap<String, String>> for Parameter {
 
 const DEFAULT_TARGET_REGIONS: &str = "ap-northeast-1";
 const DEFAULT_STATE_NAMES: &str = "running";
-const DEFAULT_PRODUCTION_TAG_KEY: &str = "Environment";
-const DEFAULT_PRODUCTION_TAG_VALUE: &str = "production";
+const DEFAULT_TARGET_TAG_KEY: &str = "Environment";
+const DEFAULT_TARGET_TAG_VALUE: &str = "test";
 
 fn get_var<'a>(map: &'a HashMap<String, String>, key: &'a str, default: Option<&'a str>) -> Option<&'a str> {
     match map.get(key) {
@@ -125,14 +125,14 @@ mod test_parameter_builder {
         map.insert(crate::ROLE_ARN.to_string(), "r".to_string());
         map.insert(crate::TARGET_REGIONS.to_string(), "a1".to_string());
         map.insert(crate::STATE_NAMES.to_string(), "s".to_string());
-        map.insert(crate::EXCLUDE_TAG_NAME.to_string(), "k".to_string());
-        map.insert(crate::EXCLUDE_TAG_VALUE.to_string(), "v".to_string());
+        map.insert(crate::TARGET_TAG_NAME.to_string(), "k".to_string());
+        map.insert(crate::TARGET_TAG_VALUE.to_string(), "v".to_string());
         let param = Parameter::from(map);
         assert!(param.role_arn == "r".to_string());
         assert!(param.target_regions == "a1".to_string());
         assert!(param.state_name == "s".to_string());
-        assert!(param.production_tag_key == "k".to_string());
-        assert!(param.production_tag_value == "v".to_string());
+        assert!(param.target_tag_key == "k".to_string());
+        assert!(param.target_tag_value == "v".to_string());
     }
 
     #[test]
@@ -141,8 +141,8 @@ mod test_parameter_builder {
     fn from_no_role_arn() {
         let mut map = HashMap::new();
         map.insert(crate::STATE_NAMES.to_string(), "s".to_string());
-        map.insert(crate::EXCLUDE_TAG_NAME.to_string(), "k".to_string());
-        map.insert(crate::EXCLUDE_TAG_VALUE.to_string(), "v".to_string());
+        map.insert(crate::TARGET_TAG_NAME.to_string(), "k".to_string());
+        map.insert(crate::TARGET_TAG_VALUE.to_string(), "v".to_string());
 
         Parameter::from(map);
     }
@@ -155,7 +155,7 @@ mod test_parameter_builder {
         assert!(param.role_arn == "r1".to_string());
         assert!(param.target_regions == DEFAULT_TARGET_REGIONS);
         assert!(param.state_name == DEFAULT_STATE_NAMES);
-        assert!(param.production_tag_key == DEFAULT_PRODUCTION_TAG_KEY);
-        assert!(param.production_tag_value == DEFAULT_PRODUCTION_TAG_VALUE);
+        assert!(param.target_tag_key == DEFAULT_TARGET_TAG_KEY);
+        assert!(param.target_tag_value == DEFAULT_TARGET_TAG_VALUE);
     }
 }

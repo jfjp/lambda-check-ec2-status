@@ -23,8 +23,8 @@ mod message;
 pub const ROLE_ARN: &str = "ROLE_ARN";
 pub const TARGET_REGIONS: &str =  "TARGET_REGIONS";
 pub const STATE_NAMES: &str =  "STATE_NAMES";
-pub const EXCLUDE_TAG_NAME: &str = "EXCLUDE_TAG_NAME";
-pub const EXCLUDE_TAG_VALUE: &str = "EXCLUDE_TAG_VALUE";
+pub const TARGET_TAG_NAME: &str = "TARGET_TAG_NAME";
+pub const TARGET_TAG_VALUE: &str = "TARGET_TAG_VALUE";
 pub const AUTH_PARAM_NAME: &str = "AUTH_PARAM_NAME";
 pub const POST_MESSAGE_API_URL: &str = "POST_MESSAGE_API_URL";
 pub const ROOM_ID_KEY: &str = "ROOM_ID";
@@ -38,34 +38,34 @@ async fn assume_role(role_arn: &str) -> AssumeRoleProvider { // AssumeRoleProvid
 
 #[tokio::main]
 async fn main() -> Result<(), Error> {
-    // let role_arn = std::env::var(ROLE_ARN).unwrap();
-    // let state_names = std::env::var(STATE_NAMES).unwrap_or("running".to_string());
-    // let tag_name = std::env::var(EXCLUDE_TAG_NAME).unwrap();
-    // let tag_value = std::env::var(EXCLUDE_TAG_VALUE).unwrap();
-    // let auth_param_name = std::env::var(AUTH_PARAM_NAME).unwrap();
-    // let api_url = std::env::var(POST_MESSAGE_API_URL).unwrap();
-    // #[allow(unused_variables)]
-    // let room_id = std::env::var(ROOM_ID_KEY).unwrap();
-    // let room_id = "39768401".to_string();
-    // let input = parameter::input::Input {
-        // room_id: Some(room_id),
-        // role_arn: role_arn.clone(),
-        // state_names: state_names.clone(),
-        // target_tag_name: tag_name.clone(),
-        // target_tag_value: tag_value.clone(),
-        // auth_param_name: auth_param_name.clone(),
-        // api_url: api_url.clone(),
-    // };
-    // let message = handler(&input).await?;
-    // println!("body={}", message.into_notify_message());
-    // match send_message(message, input).await {
-        // Ok(_) => Ok(()),
-        // Err(err) => Err(err),
-    // }
+    let role_arn = std::env::var(ROLE_ARN).unwrap();
+    let state_names = std::env::var(STATE_NAMES).unwrap_or("running".to_string());
+    let tag_name = std::env::var(TARGET_TAG_NAME).unwrap();
+    let tag_value = std::env::var(TARGET_TAG_VALUE).unwrap();
+    let auth_param_name = std::env::var(AUTH_PARAM_NAME).unwrap();
+    let api_url = std::env::var(POST_MESSAGE_API_URL).unwrap();
+    #[allow(unused_variables)]
+    let room_id = std::env::var(ROOM_ID_KEY).unwrap();
+    let room_id = "39768401".to_string();
+    let input = parameter::input::Input {
+        room_id: Some(room_id),
+        role_arn: role_arn.clone(),
+        state_names: state_names.clone(),
+        target_tag_name: tag_name.clone(),
+        target_tag_value: tag_value.clone(),
+        auth_param_name: auth_param_name.clone(),
+        api_url: api_url.clone(),
+        target_regions: "ap-northeast-1".to_string(),
+    };
+    let message = handler(&input).await?;
+    match send_message(message, input).await {
+        Ok(_) => Ok(()),
+        Err(err) => Err(err),
+    }
 
-    let func = lambda_runtime::handler_fn(sns_handler);
-    lambda_runtime::run(func).await?;
-    Ok(())
+    // let func = lambda_runtime::handler_fn(sns_handler);
+    // lambda_runtime::run(func).await?;
+    // Ok(())
 }
 
 async fn sns_handler(event: SnsEvent, _: Context) -> Result<Value, Error> {
@@ -101,10 +101,11 @@ async fn handler(input: &parameter::input::Input) -> Result<message::Message, Er
         .load()
         .await;
 
-    let account = get_account(&shared_config).await;
-    #[cfg(debug_assertions)]
-    println!("Account: {}", &account);
-
+    let sts = aws_sdk_sts::Client::new(&shared_config);
+    let get_account_handle = tokio::spawn(async {
+        get_account_with_client(sts).await
+    });
+    
     let mut handles = vec![];
     let mut instances: Vec<aws_sdk_ec2::model::Instance> = vec![];
     let regions = match param.target_regions.eq_ignore_ascii_case("all") {
@@ -115,7 +116,6 @@ async fn handler(input: &parameter::input::Input) -> Result<message::Message, Er
             get_target_regions(&shared_config, &param.target_regions).await
         }
     };
-    // let regions = get_regions(&shared_config).await;
     for region in regions {
         let _temp_region = region.clone();
         // let region_name = temp_region.region_name;
@@ -136,6 +136,9 @@ async fn handler(input: &parameter::input::Input) -> Result<message::Message, Er
     if instances.is_empty() {
         return Ok(message);
     }
+    let account = get_account_handle.await.unwrap();
+    #[cfg(debug_assertions)]
+    println!("Account: {}", &account);
     let mut message = message
                             .room_id(param.room_id)
                             .account_id(Some(&account));
@@ -187,12 +190,10 @@ async fn send_message(message: message::Message, input: parameter::input::Input)
 
 }
 
-async fn get_account(shared_config: &aws_config::Config) -> String {
-    let client = aws_sdk_sts::Client::new(&shared_config);
+async fn get_account_with_client(client: aws_sdk_sts::Client) -> String {
     let resp = client.get_caller_identity().send().await.unwrap();
     resp.account.unwrap()
 }
-
 async fn get_regions(shared_config: &aws_config::Config) -> Vec<aws_sdk_ec2::model::Region> {
     let ec2 = aws_sdk_ec2::Client::new(&shared_config);
     let regions_resp = ec2.describe_regions().all_regions(false).send().await.unwrap();
@@ -203,7 +204,8 @@ async fn get_target_regions(shared_config: &aws_config::Config, region_names: im
     let region_names = region_names.into().replace(",", " ");
     let ec2 = aws_sdk_ec2::Client::new(&shared_config);
     let regions_resp = ec2.describe_regions().region_names(region_names).send().await.unwrap();
-    regions_resp.regions.unwrap_or_default()
+    let r = regions_resp.regions.unwrap_or_default();
+    r
 }
 
 fn to_aws_region(ec2_region: aws_sdk_ec2::model::Region) -> aws_types::region::Region {
@@ -220,9 +222,10 @@ fn create_ec2_client(shared_config: &aws_config::Config, ec2_region: aws_sdk_ec2
 ///
 /// state_names comma separated instance-state-name
 /// 
-async fn get_ec2_instances(ec2_client: aws_sdk_ec2::Client, state_names: &String) -> Result<Vec<aws_sdk_ec2::model::Instance>, Box<dyn std::error::Error>> {
+async fn get_ec2_instances(ec2_client: aws_sdk_ec2::Client, state_names: &String, tag_key: &String, tag_value: &String) -> Result<Vec<aws_sdk_ec2::model::Instance>, Box<dyn std::error::Error>> {
     let resp = ec2_client.describe_instances()
         .filters(Filter::builder().name("instance-state-name").values(state_names).build() )
+        .filters(Filter::builder().name(format!("tag:{}", tag_key)).values(tag_value).build())
         .send().await.unwrap();
     let mut result = vec![];
     if resp.reservations().unwrap_or_default().is_empty() {
@@ -240,31 +243,8 @@ async fn get_ec2_instances(ec2_client: aws_sdk_ec2::Client, state_names: &String
 
 async fn get_target_instances(ec2_client: aws_sdk_ec2::Client, param: parameter::Parameter) -> Vec<aws_sdk_ec2::model::Instance> {
     let state_names = &param.state_name;
-    let production_tag_key = &param.production_tag_key;
-    let production_tag_value = &param.production_tag_value;
-    let instances = get_ec2_instances(ec2_client, &state_names).await.unwrap();
-    filter_instances(instances, &production_tag_key, &production_tag_value)
-}
-
-fn filter_instances(instances: Vec<aws_sdk_ec2::model::Instance>, production_tag_key: &str, production_tag_value: &str) -> Vec<aws_sdk_ec2::model::Instance> {
-    if instances.is_empty() {
-        return vec![];
-    }
-    let mut result = vec![];
-    for instance in instances {
-        if instance.tags.is_none() {
-            continue;
-        }
-        let tags = instance.tags.as_ref().unwrap();
-        let tags: Vec<&aws_sdk_ec2::model::Tag> = tags.into_iter().filter(|tag| tag.key.is_some())
-            .filter(|tag| tag.key.as_ref().unwrap().eq_ignore_ascii_case(production_tag_key)
-                                && tag.value.as_ref().unwrap().eq_ignore_ascii_case(production_tag_value))
-            .collect();
-        if tags.is_empty() == false {
-            // production instance
-            continue;
-        }
-        result.push(instance);
-    }
-    result
+    let tag_key = &param.target_tag_key;
+    let tag_value = &param.target_tag_value;
+    let instances = get_ec2_instances(ec2_client, &state_names, &tag_key, &tag_value).await.unwrap();
+    instances
 }

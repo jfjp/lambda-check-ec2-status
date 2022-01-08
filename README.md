@@ -16,8 +16,8 @@
 {
     "role_arn": "role arn",
     "state_names": "state names",
-    "production_tag_key": "tag key to exclude",
-    "production_tag_value": "tag value to exclude",
+    "target_tag_key": "tag key to find",
+    "target_tag_value": "tag value to find",
     "room_id": "chatwork room id",
 }
 ```

@@ -45,8 +45,8 @@ impl From<&Input> for HashMap<String, String> {
         map.insert(crate::ROLE_ARN.to_string(), input.role_arn.clone());
         map.insert(crate::TARGET_REGIONS.to_string(), input.target_regions.clone());
         map.insert(crate::STATE_NAMES.to_string(), input.state_names.clone());
-        map.insert(crate::EXCLUDE_TAG_NAME.to_string(), input.target_tag_name.clone());
-        map.insert(crate::EXCLUDE_TAG_VALUE.to_string(), input.target_tag_value.clone());
+        map.insert(crate::TARGET_TAG_NAME.to_string(), input.target_tag_name.clone());
+        map.insert(crate::TARGET_TAG_VALUE.to_string(), input.target_tag_value.clone());
         map.insert(crate::AUTH_PARAM_NAME.to_string(), input.auth_param_name.clone());
         map.insert(crate::POST_MESSAGE_API_URL.to_string(), input.api_url.clone());
         if input.room_id.is_some() {
@@ -78,8 +78,8 @@ mod test_into {
         assert!(map.get(crate::ROLE_ARN).unwrap_or(&no_value) == "r1");
         assert!(map.get(crate::TARGET_REGIONS).unwrap_or(&no_value) == "ap1,us1");
         assert!(map.get(crate::STATE_NAMES).unwrap_or(&no_value) == "s1");
-        assert!(map.get(crate::EXCLUDE_TAG_NAME).unwrap_or(&no_value) == "n1");
-        assert!(map.get(crate::EXCLUDE_TAG_VALUE).unwrap_or(&no_value) == "v1");
+        assert!(map.get(crate::TARGET_TAG_NAME).unwrap_or(&no_value) == "n1");
+        assert!(map.get(crate::TARGET_TAG_VALUE).unwrap_or(&no_value) == "v1");
         assert!(map.get(crate::AUTH_PARAM_NAME).unwrap_or(&no_value) == "a1");
         assert!(map.get(crate::POST_MESSAGE_API_URL).unwrap_or(&no_value) == "api1");
         assert!(map.get(crate::ROOM_ID_KEY).unwrap_or(&no_value) == "room1");
