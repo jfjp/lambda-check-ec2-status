@@ -86,8 +86,10 @@ Resources:
     Properties:
       PackageType: Zip
       CodeUri: .
-      Runtime: provided
+      Runtime: provided.al2
       Handler: bootstrap.is.real.handler
+      Architectures:
+        - arm64
       Policies:
       - Statement:
         - Sid: SsmGetParameterPolicy

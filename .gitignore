@@ -3,3 +3,4 @@
 **/target/*
 
 check-ec2-status/env
+.venv

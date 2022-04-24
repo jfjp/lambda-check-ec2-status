@@ -194,13 +194,13 @@ async fn get_account_with_client(client: aws_sdk_sts::Client) -> String {
     let resp = client.get_caller_identity().send().await.unwrap();
     resp.account.unwrap()
 }
-async fn get_regions(shared_config: &aws_config::Config) -> Vec<aws_sdk_ec2::model::Region> {
+async fn get_regions(shared_config: &aws_types::sdk_config::SdkConfig) -> Vec<aws_sdk_ec2::model::Region> {
     let ec2 = aws_sdk_ec2::Client::new(&shared_config);
     let regions_resp = ec2.describe_regions().all_regions(false).send().await.unwrap();
     regions_resp.regions.unwrap_or_default()
 }
 
-async fn get_target_regions(shared_config: &aws_config::Config, region_names: impl Into<String>) -> Vec<aws_sdk_ec2::model::Region> {
+async fn get_target_regions(shared_config: &aws_types::sdk_config::SdkConfig, region_names: impl Into<String>) -> Vec<aws_sdk_ec2::model::Region> {
     let region_names = region_names.into().replace(",", " ");
     let ec2 = aws_sdk_ec2::Client::new(&shared_config);
     let regions_resp = ec2.describe_regions().region_names(region_names).send().await.unwrap();
@@ -214,7 +214,7 @@ fn to_aws_region(ec2_region: aws_sdk_ec2::model::Region) -> aws_types::region::R
     Region::new(region_name)
 }
 
-fn create_ec2_client(shared_config: &aws_config::Config, ec2_region: aws_sdk_ec2::model::Region) -> aws_sdk_ec2::Client {
+fn create_ec2_client(shared_config: &aws_types::sdk_config::SdkConfig, ec2_region: aws_sdk_ec2::model::Region) -> aws_sdk_ec2::Client {
     let region = to_aws_region(ec2_region);
     let config = aws_sdk_ec2::config::Builder::from(shared_config).region(Region::from(region)).build();
     aws_sdk_ec2::Client::from_conf(config)
